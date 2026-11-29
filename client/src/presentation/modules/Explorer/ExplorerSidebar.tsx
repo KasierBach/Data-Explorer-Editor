@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, memo, useCallback } from 'react';
 import { useDatabaseHierarchy } from '@/presentation/hooks/useDatabase';
-import { TreeNodeItem } from './TreeNodeItem';
+import { SchemaTree } from './SchemaTree';
 import { useAppStore } from '@/core/services/store';
 import { Button } from '@/presentation/components/ui/button';
 import { Plus, RefreshCw, Layers, Database, Globe, Loader2, Search } from 'lucide-react';
@@ -23,7 +23,7 @@ const getErrorMessage = (error: unknown, fallback: string) => (
     error instanceof Error ? error.message : fallback
 );
 
-export const ExplorerSidebar: React.FC = memo(() => {
+export const ExplorerSidebar: React.FC<{ onKeyboardOpenTable?: () => void }> = memo(({ onKeyboardOpenTable }) => {
     // Individual selectors to prevent the infinite loop issue
     const connections = useAppStore(state => state.connections);
     const activeConnectionId = useAppStore(state => state.activeConnectionId);
@@ -267,11 +267,15 @@ export const ExplorerSidebar: React.FC = memo(() => {
                                 <Database className="w-4 h-4 mr-2.5 text-blue-500" />
                                 <span className="truncate flex-1 font-bold">{activeConnection?.name || text.localInstance}</span>
                             </div>
-                            <div className="space-y-0.5">
-                                {filteredNodes.map(node => (
-                                    <TreeNodeItem key={node.id} node={node} level={0} connectionId={activeConnectionId} />
-                                ))}
-                            </div>
+                            {filteredNodes.length > 0 && (
+                                <SchemaTree
+                                    key={activeConnectionId}
+                                    label={lang === 'vi' ? 'Cây lược đồ' : 'Schema tree'}
+                                    nodes={filteredNodes}
+                                    connectionId={activeConnectionId}
+                                    onKeyboardOpenTable={onKeyboardOpenTable}
+                                />
+                            )}
                         </SidebarContextMenu>
                     </div>
                 )}
