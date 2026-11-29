@@ -13,7 +13,10 @@ import type {
 } from './database-strategy.interface';
 import { Injectable, BadRequestException } from '@nestjs/common';
 import Redis from 'ioredis';
-import { allowInsecureDatabaseTls } from '../common/utils/database-network.util';
+import {
+  allowInsecureDatabaseTls,
+  isLocalDatabaseHost,
+} from '../common/utils/database-network.util';
 
 // Read-only commands allowed through the generic query endpoint; writes go
 // through updateRow/insertRow/deleteRows.
@@ -201,9 +204,10 @@ export class RedisStrategy implements IDatabaseStrategy {
       connectTimeout: connectionConfig.statementTimeout ?? 10_000,
       commandTimeout: connectionConfig.queryTimeout ?? 10_000,
       maxRetriesPerRequest: 1,
-      tls: connectionConfig.tls
-        ? { rejectUnauthorized: !allowInsecureDatabaseTls() }
-        : undefined,
+      tls:
+        (connectionConfig.tls ?? !isLocalDatabaseHost(host))
+          ? { rejectUnauthorized: !allowInsecureDatabaseTls() }
+          : undefined,
       lazyConnect: false,
     });
   }

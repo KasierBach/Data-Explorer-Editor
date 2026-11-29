@@ -262,18 +262,19 @@ describe('source-backed documentation facts', () => {
     expect(source('dashboardService').text).toMatch(/Buffer\.byteLength\([\s\S]*?MAX_DASHBOARD_SNAPSHOT_BYTES/);
   });
 
-  it('matches the permissive TLS default and current engine/form differences', () => {
+  it('matches strict TLS defaults and supported URI import', () => {
     const tls = DOCS_FACTS.tls;
-    expect(method('networkTls', 'allowInsecureDatabaseTls')).toContain(`process.env.ALLOW_INSECURE_DATABASE_TLS !== '${tls.strictEnvironmentValue}'`);
-    expect(tls.insecureAllowedUnlessExplicitlyFalse).toBe(true);
+    expect(method('networkTls', 'allowInsecureDatabaseTls')).toContain(`process.env.ALLOW_INSECURE_DATABASE_TLS === '${tls.insecureOptInValue}'`);
+    expect(tls.insecureAllowedByDefault).toBe(false);
     expect(method('clickhouse', 'createPool')).toContain('!isLocalDatabaseHost(host) && !allowInsecureDatabaseTls()');
     expect(method('clickhouse', 'createPool')).toContain(`useSecureTransport ? ${tls.clickhouseHttpsPort} : ${tls.clickhouseHttpPort}`);
-    expect(source('connectionDialog').text).toContain(`setPort('${tls.clickhouseFormPort}')`);
+    expect(source('connectionDialog').text).toContain(`tlsEnabled ? '${tls.clickhouseHttpsPort}' : '${tls.clickhouseHttpPort}'`);
     expect(method('postgres', 'createPool')).toContain('rejectUnauthorized: !allowInsecureDatabaseTls()');
-    expect(method('mysql', 'createPool')).toContain('connectionConfig.tls === false');
+    expect(method('mysql', 'createPool')).toContain('connectionConfig.tls ?? !isLocalDatabaseHost(host)');
+    expect(method('mysql', 'createPool')).toContain('verifyIdentity: verifyTls');
     expect(method('redis', 'createPool')).toContain('connectionConfig.tls');
-    expect(source('connectionDialog').text).toMatch(/type === 'redis' \|\| type === 'mysql' \|\| type === 'mariadb'/);
-    expect(source('connectionDialog').text).not.toMatch(/searchParams\.get\(['"](?:sslmode|tls|ssl|encrypt)['"]\)/i);
+    expect(source('connectionDialog').text).toContain('parseDatabaseUri(rawInput ?? connectionString)');
+    expect(tls.unsupportedUriOptionsRejected).toBe(true);
   });
 
   it('matches secret stripping, chat cascades and actual cleanup targets', () => {
@@ -337,18 +338,18 @@ describe('source-backed documentation facts', () => {
 
   it('preserves evidence for export-policy and migration-replay caveats', () => {
     expect(source('resultExport').text).toContain('new Blob([csv]');
-    expect(source('resultExport').text).not.toContain('allowImportExport');
+    expect(source('resultExport').text).toContain('disabled={!exportAllowed}');
     const gridControls = nodes('gridPolicy', ts.isJsxOpeningElement);
     const downloadControls = gridControls.filter(node => /onClick=\{\(\) => export(?:CSV|JSON|SQL)\(exportCtx\)\}/.test(node.getText()));
     expect(downloadControls).toHaveLength(6);
-    for (const control of downloadControls) expect(control.attributes.properties.some(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText() === 'disabled')).toBe(false);
+    for (const control of downloadControls) expect(control.getText()).toContain('disabled={importExportDisabled}');
     const importControls = gridControls.filter(node => node.getText().includes('setIsImportDialogOpen(true)'));
     expect(importControls.length).toBeGreaterThan(0);
     for (const control of importControls) expect(control.getText()).toContain('disabled={importExportDisabled}');
     const authorize = method('migration', 'authorizeMigrationEndpoints');
     expect(authorize).toContain('permission: Permission.READ'); expect(authorize).toContain('permission: Permission.WRITE');
     expect(method('connections', 'getMigrationConnection')).toContain('connection.allowImportExport === false');
-    expect(method('connections', 'getMigrationConnection')).toContain('options.write && connection.readOnly');
+    expect(method('connections', 'getMigrationConnection')).toContain('connection.allowImportExport === false || connection.readOnly');
     const retry = method('migrationRetry', 'isRetryableMigrationBatchError');
     expect(retry).toContain("detail?.code === 'EREQUEST' && detail.number === 8003");
     expect(retry).toContain("detail?.code === 'SQLITE_ERROR'");
