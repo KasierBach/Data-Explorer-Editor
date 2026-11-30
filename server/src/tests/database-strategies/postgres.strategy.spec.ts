@@ -2,7 +2,7 @@ import { PostgresStrategy } from '../../database-strategies/postgres.strategy';
 import { Pool } from 'pg';
 import { EventEmitter } from 'node:events';
 
-// These specs assert verified TLS; the default env accepts self-signed certs.
+// Set the deployment override explicitly for the strict configuration tests.
 process.env.ALLOW_INSECURE_DATABASE_TLS = 'false';
 
 jest.mock('pg', () => {

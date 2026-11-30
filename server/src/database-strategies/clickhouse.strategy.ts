@@ -43,12 +43,15 @@ export class ClickHouseStrategy implements IDatabaseStrategy {
       throw new Error('Host is required for ClickHouse connections.');
     }
     const useSecureTransport =
-      !isLocalDatabaseHost(host) && !allowInsecureDatabaseTls();
+      connectionConfig.tls === true ||
+      (!isLocalDatabaseHost(host) && !allowInsecureDatabaseTls());
     const protocol = useSecureTransport ? 'https' : 'http';
     const port = connectionConfig.port || (useSecureTransport ? 8443 : 8123);
 
+    const urlHost =
+      host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
     return createClient({
-      host: `${protocol}://${host}:${port}`,
+      host: `${protocol}://${urlHost}:${port}`,
       username: connectionConfig.username || 'default',
       password: connectionConfig.password || '',
       database: connectionConfig.database || 'default',

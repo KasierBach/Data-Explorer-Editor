@@ -23,6 +23,8 @@
     "test:watch": "jest --watch",
     "test:ci": "jest --runInBand",
     "test:e2e": "node --test test/e2e-environment.test.cjs && jest --config jest-e2e.json --runInBand",
+    "test:local-docker": "pwsh -NoProfile -File test/run-local-gate.ps1",
+    "cleanup:local-docker": "pwsh -NoProfile -File test/cleanup-local-docker.ps1",
     "test:cov": "jest --coverage --runInBand",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:load": "node scripts/load/http-load.mjs load",

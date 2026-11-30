@@ -325,6 +325,43 @@ describe('SshTunnelService lifecycle races (mock sockets only)', () => {
     ).toBe(1);
   });
 
+  it('finishes closing when an SSH channel does not emit close before its transport ends', async () => {
+    const { client, server } = await ready();
+    const socket = Object.assign(new EventEmitter(), {
+      remoteAddress: '127.0.0.1',
+      remotePort: 42001,
+      pipe: jest.fn().mockReturnThis(),
+      destroy: jest.fn(() => socket.emit('close')),
+    });
+    const stream = Object.assign(new EventEmitter(), {
+      pipe: jest.fn().mockReturnThis(),
+      destroy: jest.fn(),
+    });
+    client.forwardOut.mockImplementation(
+      (
+        _a: unknown,
+        _b: unknown,
+        _c: unknown,
+        _d: unknown,
+        callback: (error: undefined, channel: typeof stream) => void,
+      ) => callback(undefined, stream),
+    );
+    server.connectionHandler(socket);
+    let finished = false;
+    const closing = service.closeTunnel('key').then(() => {
+      finished = true;
+    });
+    try {
+      await flush();
+      expect(finished).toBe(true);
+      expect(stream.destroy).toHaveBeenCalledTimes(1);
+      expect(client.end).toHaveBeenCalledTimes(1);
+    } finally {
+      stream.emit('close');
+      await closing;
+    }
+  });
+
   it('awaits idempotent close and destroys only owned forwarding sockets', async () => {
     const { client, server } = await ready();
     const socket: any = new EventEmitter();

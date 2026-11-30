@@ -134,14 +134,13 @@ export const DOCS_FACTS = {
     backupExpiryDefinedByApplication: false,
   },
   tls: {
-    insecureAllowedUnlessExplicitlyFalse: true,
-    strictEnvironmentValue: 'false',
+    insecureAllowedByDefault: false,
+    insecureOptInValue: 'true',
     clickhouseHttpPort: 8123,
     clickhouseHttpsPort: 8443,
-    clickhouseFormPort: 8123,
     mysqlMariaDbToggle: true,
     redisToggle: true,
-    generalUriTlsParametersPreserved: false,
+    unsupportedUriOptionsRejected: true,
   },
 } as const;
 

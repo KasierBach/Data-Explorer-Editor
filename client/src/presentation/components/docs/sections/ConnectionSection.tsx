@@ -40,8 +40,8 @@ const ENGINE_CONFIG: Record<Props['engine'], EngineConfig> = {
             vi: ['Duyệt schema, bảng và cột', 'Metadata khóa chính và khóa ngoại', 'Metadata index', 'Metadata view và function', 'Query SQL và sửa dòng có kiểm tra quyền'],
         },
         sslNote: {
-            en: 'Remote PostgreSQL connections automatically use TLS. Explicitly set ALLOW_INSECURE_DATABASE_TLS=false on the backend to verify certificates. The form has no PostgreSQL-specific TLS toggle; sslmode and custom CA query parameters are not imported.',
-            vi: 'PostgreSQL remote tự dùng TLS. Đặt ALLOW_INSECURE_DATABASE_TLS=false rõ ràng ở backend để verify certificate. Form không có toggle TLS riêng PostgreSQL; sslmode và tham số CA trong URI không được import.',
+            en: 'Remote PostgreSQL verifies TLS by default. The URI accepts sslmode=require or verify-full, with disable available for loopback. Custom CA paths in the URI are rejected.',
+            vi: 'PostgreSQL từ xa xác thực TLS mặc định. URI nhận sslmode=require hoặc verify-full, và nhận disable cho loopback. Form từ chối đường dẫn CA trong URI.',
         },
         introspectQuery: `SELECT table_name, column_name, data_type, is_nullable
 FROM information_schema.columns
@@ -61,8 +61,8 @@ ORDER BY table_name, ordinal_position;`,
             vi: ['Metadata bảng và cột qua INFORMATION_SCHEMA', 'Metadata khóa chính và khóa ngoại', 'Metadata index', 'Duyệt view và function', 'Query SQL và sửa dòng có kiểm tra quyền'],
         },
         sslNote: {
-            en: 'After importing a MySQL URI, explicitly check the TLS setting in the form. URI query parameters do not enable it. tls=false disables TLS transport; when enabled, backend ALLOW_INSECURE_DATABASE_TLS=false enforces certificate verification.',
-            vi: 'Sau khi import URI MySQL, kiểm tra và bật TLS rõ ràng trong form. Query parameter của URI không bật TLS. tls=false tắt transport TLS; khi bật, ALLOW_INSECURE_DATABASE_TLS=false ở backend ép verify certificate.',
+            en: 'New remote MySQL connections default to verified TLS. URI tls=true or tls=false is carried into the form. tls=false explicitly uses plaintext.',
+            vi: 'Kết nối MySQL từ xa mới mặc định xác thực TLS. URI tls=true hoặc tls=false được giữ trong form. tls=false chọn plaintext.',
         },
         introspectQuery: `SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, IS_NULLABLE
 FROM INFORMATION_SCHEMA.COLUMNS
@@ -82,8 +82,8 @@ ORDER BY TABLE_NAME, ORDINAL_POSITION;`,
             vi: ['Adapter và pool tương thích MySQL', 'Metadata bảng, cột và khóa', 'Duyệt view, function và tham số function', 'Thiết lập TLS rõ ràng theo connection', 'Query SQL và sửa dòng có kiểm tra quyền'],
         },
         sslNote: {
-            en: 'Explicitly enable TLS in the MariaDB form after importing a URI when the server requires it. Turning TLS off sends plaintext; it is not merely a certificate-verification bypass. Use a secure server configuration rather than disabling TLS to silence handshake errors.',
-            vi: 'Bật TLS rõ ràng trong form MariaDB sau khi import URI nếu server yêu cầu. Tắt TLS gửi plaintext, không chỉ bỏ verify certificate. Sửa cấu hình server an toàn thay vì tắt TLS chỉ để hết lỗi handshake.',
+            en: 'New remote MariaDB connections default to verified TLS. URI tls=true or tls=false is carried into the form. Turning TLS off uses plaintext.',
+            vi: 'Kết nối MariaDB từ xa mới mặc định xác thực TLS. URI tls=true hoặc tls=false được giữ trong form. Tắt TLS sẽ dùng plaintext.',
         },
         introspectQuery: `SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, IS_NULLABLE
 FROM INFORMATION_SCHEMA.COLUMNS
@@ -103,8 +103,8 @@ ORDER BY TABLE_NAME, ORDINAL_POSITION;`,
             vi: ['Adapter giao thức PostgreSQL với cổng 26257', 'Metadata schema, bảng và cột', 'Metadata view và khóa khi khả dụng', 'Metrics qua crdb_internal khi được cấp quyền', 'Query SQL với giới hạn riêng của engine'],
         },
         sslNote: {
-            en: 'Remote CockroachDB uses the PostgreSQL-wire TLS path. A provider URL beginning postgresql:// is parsed as PostgreSQL; select CockroachDB in the form after import. Certificate verification depends on explicitly setting ALLOW_INSECURE_DATABASE_TLS=false; URI sslmode options are not imported.',
-            vi: 'CockroachDB remote dùng đường TLS giao thức PostgreSQL. URL provider bắt đầu postgresql:// được parse thành PostgreSQL; chọn lại CockroachDB trong form sau import. Verify certificate cần đặt rõ ALLOW_INSECURE_DATABASE_TLS=false; sslmode trong URI không được import.',
+            en: 'Remote CockroachDB uses the PostgreSQL-wire TLS path. A provider URL beginning postgresql:// is parsed as PostgreSQL; select CockroachDB in the form after import. Certificate verification is the default. URI sslmode=require and verify-full both request TLS.',
+            vi: 'CockroachDB remote dùng đường TLS giao thức PostgreSQL. URL provider bắt đầu postgresql:// được parse thành PostgreSQL; chọn lại CockroachDB trong form sau import. Xác thực chứng chỉ là mặc định. URI sslmode=require và verify-full đều yêu cầu TLS.',
         },
         introspectQuery: `SELECT table_name, column_name, data_type, is_nullable
 FROM information_schema.columns
@@ -124,8 +124,8 @@ ORDER BY table_name, ordinal_position;`,
             vi: ['Metadata bảng và cột qua sys catalogs', 'Metadata khóa chính và khóa ngoại', 'Metadata index', 'Duyệt bảng/view theo schema', 'SQL authentication bằng username và password'],
         },
         sslNote: {
-            en: 'Use a URL such as mssql://user:password@host:1433/database, not Server=...;Database=... strings. Windows/integrated authentication is not exposed by this form. URI Encrypt or TrustServerCertificate parameters are not imported; remote TLS verification follows the backend-wide policy.',
-            vi: 'Dùng URL mssql://user:password@host:1433/database, không dùng chuỗi Server=...;Database=.... Form không cung cấp Windows/integrated authentication. Encrypt hoặc TrustServerCertificate trong URI không được import; verify TLS remote theo chính sách toàn backend.',
+            en: 'Use a URL such as mssql://user:password@host:1433/database, not Server=...;Database=... strings. Windows/integrated authentication is not exposed by this form. URI encrypt=true and trustServerCertificate=false are accepted. encrypt=false is supported on loopback.',
+            vi: 'Dùng URL mssql://user:password@host:1433/database, không dùng chuỗi Server=...;Database=.... Form không cung cấp Windows/integrated authentication. URI nhận encrypt=true và trustServerCertificate=false. encrypt=false chỉ được hỗ trợ ở loopback.',
         },
         introspectQuery: `SELECT t.name AS table_name, c.name AS column_name,
        ty.name AS data_type, c.is_nullable
@@ -227,7 +227,7 @@ export function ConnectionSection({ lang, engine }: Props) {
                                 { title: 'readOnly', desc: t ? 'Chặn mutation ở backend; cho phép các query được phân loại đọc, không chỉ SELECT đơn giản. Không thay thế quyền read-only trên database thật.' : 'Blocks mutations at the backend; permits read-classified queries, not only simple SELECT. It is not a substitute for a read-only database account.' },
                                 { title: 'allowQueryExecution', desc: t ? 'false chặn query đọc/ghi, tải data window và sửa dữ liệu; schema sampling NoSQL cũng bị chặn. Soạn query không đồng nghĩa được chạy.' : 'false blocks read/write queries, data windows and row edits; NoSQL schema sampling is also blocked. Authoring a query does not grant execution.' },
                                 { title: 'allowSchemaChanges', desc: t ? 'Bảo vệ endpoint đổi schema có cấu trúc. Không phải bộ chặn mọi DDL trong raw SQL nếu allowQueryExecution vẫn bật; dùng quyền database/readOnly để hạn chế rộng hơn.' : 'Guards structured schema-change endpoints. It does not block every DDL statement in raw SQL while allowQueryExecution remains enabled; use database permissions/readOnly for broader restrictions.' },
-                                { title: 'allowImportExport', desc: t ? 'Bảo vệ đường import ghi dữ liệu ở server và điều khiển UI import. Không chặn tải CSV/JSON/SQL từ dữ liệu đã nằm trong trình duyệt; không phải egress guard.' : 'Guards server-side data-writing imports and controls import UI. It does not block CSV/JSON/SQL downloads of data already in the browser; it is not an egress guard.' },
+                                { title: 'allowImportExport', desc: t ? 'Bảo vệ import và migration phía server, đồng thời bật hoặc tắt các thao tác tải kết quả, sao chép dòng dưới dạng INSERT và xuất biểu đồ/sơ đồ trong ứng dụng. Người đọc vẫn xem và chọn nội dung đã nhận.' : 'Guards server-side import and migration. It also controls built-in result downloads, copying rows as INSERT SQL, and chart and diagram exports. Readers can still view and select content they have received.' },
                             ].map((g, i) => (
                                 <div key={i} className="p-3 border rounded-xl bg-blue-500/5 group hover:bg-blue-500/10 transition-colors">
                                     <div className="text-xs font-bold text-blue-600 mb-1">{g.title}</div>
@@ -240,11 +240,11 @@ export function ConnectionSection({ lang, engine }: Props) {
                             : 'High-impact SQL has a separate confirmation flow after permission checks. MongoDB mutations on writable connections do not have an equivalent automatic destructive confirmation; always review filters before running.'}</Prose>
                     </div>
                     <div className="mt-8">
-                        <h5 className="font-bold text-xs mb-3 text-foreground uppercase tracking-widest">{t ? 'SSH tunneling — giới hạn hiện tại' : 'SSH tunneling — current limitation'}</h5>
+                        <h5 className="font-bold text-xs mb-3 text-foreground uppercase tracking-widest">{t ? 'Xác thực và phạm vi SSH' : 'SSH authentication and limits'}</h5>
                         <Callout type="warning">
                             <p className="text-sm">{t
-                                ? 'Form có trường SSH nhưng đường xác thực mật khẩu/raw private key hiện chưa được xác minh chạy xuyên suốt và có vấn đề tích hợp. Không coi đây là hỗ trợ SSH hoạt động đầy đủ; không dựa vào nó cho kết nối production. Nếu cần tunnel, vận hành/kiểm chứng tunnel bên ngoài app và kiểm tra host đích từ backend.'
-                                : 'The form exposes SSH fields, but end-to-end password/raw private-key authentication is unverified and has integration issues. Do not treat this as fully working SSH support or rely on it for production connections. If needed, operate and verify a tunnel outside the app and check the target from the backend.'}</p>
+                                ? 'Test và Query dùng cùng đích qua SSH, với mật khẩu hoặc private key. Khi Edit trên cùng endpoint, có thể để trống để giữ thông tin đã lưu. Nhập mới để thay hoặc tắt SSH để xóa. Hệ thống yêu cầu nhập lại mật khẩu database khi đổi endpoint có mật khẩu đã lưu. TLS từ driver đến database và MongoDB Atlas SRV cần kết nối trực tiếp. Migration từ chối kết nối SSH trước khi tạo job. Hãy xác minh riêng cấu hình bastion và quy tắc mạng của môi trường triển khai.'
+                                : 'Test and Query use the same database destination over SSH with password or private-key authentication. On Edit, leave credentials blank to keep them on the same endpoint. Enter replacements or turn off SSH to clear the SSH credentials. Changing an endpoint with a saved database password requires entering that password again. Driver-to-database TLS and MongoDB Atlas SRV require a direct connection. Migration rejects SSH endpoints before creating a job. Validate bastion and network configuration separately for the deployment.'}</p>
                         </Callout>
                     </div>
                 </DocSubSection>
@@ -305,8 +305,8 @@ export function ConnectionSection({ lang, engine }: Props) {
                     <div className="p-6 rounded-2xl bg-purple-500/5 border border-purple-500/10 border-l-4 border-l-purple-500 space-y-3">
                         <h4 className="text-sm font-bold flex items-center gap-2"><Lock className="w-4 h-4 text-purple-500" />TLS</h4>
                         <p className="text-xs text-muted-foreground leading-relaxed">{t
-                            ? "Đặt ALLOW_INSECURE_DATABASE_TLS=false rõ ràng: template dùng false nhưng code bỏ trống là permissive. Không có SSL mode prefer/require hay cơ chế mount /certs/custom CA theo connection được tài liệu này cam kết."
-                            : "Explicitly set ALLOW_INSECURE_DATABASE_TLS=false: templates use false but the code is permissive when omitted. No per-connection prefer/require SSL modes or /certs/custom-CA mounting mechanism is promised here."}</p>
+                            ? "Xác thực chứng chỉ là mặc định cho các driver có TLS. Chỉ ALLOW_INSECURE_DATABASE_TLS=true bật ngoại lệ backend. URI nhận một host. PostgreSQL/CockroachDB hỗ trợ sslmode=require hoặc verify-full, và disable ở loopback. MySQL/MariaDB và MongoDB trực tiếp nhận tls=true/false. SQL Server nhận encrypt=true, encrypt=false ở loopback và trustServerCertificate=false. Dùng rediss:// hoặc clickhouses:// để yêu cầu TLS. Atlas SRV nhận các tùy chọn tương đương mặc định tls=true, retryWrites=true và w=majority. Form báo lỗi cho tùy chọn khác, bao gồm đường dẫn CA trong URI."
+                            : "Certificate verification is the default for TLS-enabled drivers. Only ALLOW_INSECURE_DATABASE_TLS=true enables backend exceptions. Import accepts a single-host URI. PostgreSQL/CockroachDB accept sslmode=require or verify-full, plus disable on loopback. MySQL/MariaDB and direct MongoDB accept tls=true/false. SQL Server accepts encrypt=true, encrypt=false on loopback, and trustServerCertificate=false. Use rediss:// or clickhouses:// to require TLS. Atlas SRV accepts defaults-equivalent tls=true, retryWrites=true, and w=majority. Other options, including URI CA paths, are rejected."}</p>
                     </div>
                 </div>
             </DocSection>
