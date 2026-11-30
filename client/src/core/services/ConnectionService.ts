@@ -5,8 +5,11 @@ import { apiService } from "./api.service";
 import { SearchService } from "./SearchService";
 import type { Connection } from "./store/slices/connectionSlice";
 
-type CreateConnectionPayload = Omit<Connection, 'id'>;
-type UpdateConnectionPayload = Partial<Omit<Connection, 'id'>>;
+export type CreateConnectionPayload = Omit<Connection, 'id' | 'hasSshPrivateKey' | 'hasSshPassphrase' | 'sshPrivateKey' | 'sshPassphrase'> & {
+    sshPrivateKey?: string | null;
+    sshPassphrase?: string | null;
+};
+type UpdateConnectionPayload = Partial<CreateConnectionPayload>;
 
 interface ConnectionHealthResult {
     status: 'healthy' | 'error';
@@ -73,8 +76,9 @@ export class ConnectionService {
         return await apiService.get<Connection[]>('/connections');
     }
 
-    public static async testConnection(data: CreateConnectionPayload): Promise<ConnectionHealthResult> {
-        return await apiService.post<ConnectionHealthResult>('/connections/test', data);
+    public static async testConnection(data: CreateConnectionPayload, id?: string): Promise<ConnectionHealthResult> {
+        const path = id ? `/connections/${encodeURIComponent(id)}/test` : '/connections/test';
+        return await apiService.post<ConnectionHealthResult>(path, data);
 
     }
 
@@ -84,9 +88,10 @@ export class ConnectionService {
         return result;
     }
 
-    public static async updateConnection(id: string, updates: UpdateConnectionPayload): Promise<void> {
-        await apiService.patch(`/connections/${id}`, updates);
+    public static async updateConnection(id: string, updates: UpdateConnectionPayload): Promise<Connection> {
+        const result = await apiService.patch<Connection>(`/connections/${id}`, updates);
         void SearchService.syncIndex().catch(() => undefined);
+        return result;
     }
 
     public static async checkConnectionHealth(id: string): Promise<ConnectionHealthResult> {

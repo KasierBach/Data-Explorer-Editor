@@ -32,6 +32,7 @@ import { exportCSV, exportJSON, exportSQL, copyRowAsSQL, type ExportContext } fr
 import { BulkImportDialog } from './BulkImportDialog';
 import { BulkReplaceDialog } from './BulkReplaceDialog';
 import { MigrationHubDialog } from '../Migration/MigrationHubDialog';
+import { canImportExportConnection } from '@/core/utils/connectionTransferPolicy';
 import { useResponsiveLayoutMode } from '@/presentation/hooks/useResponsiveLayoutMode';
 import { cn } from '@/lib/utils';
 import type { DatabaseValue, RowData } from '@/core/domain/entities';
@@ -74,6 +75,7 @@ interface DataGridRowProps {
     selectRowLabel: string;
     metadata: TableMetadata | undefined;
     handleOpenCellInspector: (val: DatabaseValue, col: string, type: string, rowId: string) => void;
+    exportAllowed: boolean;
     copyRowAsSQL: (row: RowData, cols: TableColumn[], schema: string, table: string, dialect: 'postgres' | 'mysql' | 'mssql') => void;
     schema: string;
     tableName: string;
@@ -90,6 +92,7 @@ const DataGridRow = React.memo(({
     metadata,
     handleOpenCellInspector,
     copyRowAsSQL,
+    exportAllowed,
     schema,
     tableName,
     dialect,
@@ -107,10 +110,10 @@ const DataGridRow = React.memo(({
                 isSelected ? 'bg-blue-500/10' : 'odd:bg-background even:bg-muted/5',
                 "hover:bg-blue-500/5"
             )}
-            onContextMenu={(e) => {
+            onContextMenu={exportAllowed ? (e) => {
                 e.preventDefault();
                 copyRowAsSQL(row.original, metadata?.columns || [], schema, tableName, dialect);
-            }}
+            } : undefined}
         >
             {row.getVisibleCells().map((cell, cellIdx: number) => (
                 (() => {
@@ -202,7 +205,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
     const readOnlyConnection = activeConnection?.readOnly === true;
     const queryExecutionDisabled = activeConnection?.allowQueryExecution === false;
     const schemaChangesDisabled = activeConnection?.allowSchemaChanges === false || readOnlyConnection;
-    const importExportDisabled = activeConnection?.allowImportExport === false || readOnlyConnection;
+    const importExportDisabled = !canImportExportConnection(activeConnection);
     const dataEditsDisabled = queryExecutionDisabled || readOnlyConnection;
 
     // Sync local table pagination with store metadata
@@ -830,19 +833,19 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
 
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <Button variant="ghost" size="sm" className="h-8 px-2 text-[11px] gap-1 shrink-0">
+                                        <Button variant="ghost" size="sm" aria-label={mobileActionLabel} className="h-8 px-2 text-[11px] gap-1 shrink-0">
                                             <MoreHorizontal className="w-3.5 h-3.5" />
                                             {!isSmallMobile && mobileActionLabel}
                                         </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end" className="w-52">
-                                        <DropdownMenuItem onClick={() => exportCSV(exportCtx)} className="gap-2 text-xs">
+                                        <DropdownMenuItem onClick={() => exportCSV(exportCtx)} disabled={importExportDisabled} className="gap-2 text-xs">
                                             <FileText className="w-3 h-3" /> CSV
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem onClick={() => exportJSON(exportCtx)} className="gap-2 text-xs">
+                                        <DropdownMenuItem onClick={() => exportJSON(exportCtx)} disabled={importExportDisabled} className="gap-2 text-xs">
                                             <FileJson className="w-3 h-3" /> JSON
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem onClick={() => exportSQL(exportCtx)} className="gap-2 text-xs">
+                                        <DropdownMenuItem onClick={() => exportSQL(exportCtx)} disabled={importExportDisabled} className="gap-2 text-xs">
                                             <FileCode className="w-3 h-3" /> {text.insertSql}
                                         </DropdownMenuItem>
                                         <DropdownMenuItem onClick={editing.toggleInsertMode} disabled={dataEditsDisabled} className="gap-2 text-xs">
@@ -851,7 +854,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
                                         <DropdownMenuItem onClick={() => setIsImportDialogOpen(true)} disabled={importExportDisabled} className="gap-2 text-xs">
                                             <Upload className="w-3 h-3" /> {text.import}
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem onClick={() => setIsMigrationDialogOpen(true)} disabled={queryExecutionDisabled} className="gap-2 text-xs">
+                                        <DropdownMenuItem onClick={() => setIsMigrationDialogOpen(true)} disabled={queryExecutionDisabled || importExportDisabled} className="gap-2 text-xs">
                                             <ArrowRightLeft className="w-3 h-3" /> {text.transfer}
                                         </DropdownMenuItem>
                                         {editing.selectedRows.size > 0 && (
@@ -925,13 +928,13 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent>
-                                <DropdownMenuItem onClick={() => exportCSV(exportCtx)} className="gap-2 text-xs">
+                                <DropdownMenuItem onClick={() => exportCSV(exportCtx)} disabled={importExportDisabled} className="gap-2 text-xs">
                                     <FileText className="w-3 h-3" /> CSV
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => exportJSON(exportCtx)} className="gap-2 text-xs">
+                                <DropdownMenuItem onClick={() => exportJSON(exportCtx)} disabled={importExportDisabled} className="gap-2 text-xs">
                                     <FileJson className="w-3 h-3" /> JSON
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => exportSQL(exportCtx)} className="gap-2 text-xs">
+                                <DropdownMenuItem onClick={() => exportSQL(exportCtx)} disabled={importExportDisabled} className="gap-2 text-xs">
                                     <FileCode className="w-3 h-3" /> {text.insertSql}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -947,7 +950,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
                             <Upload className="w-3 h-3" /> {text.import}
                         </Button>
 
-                        <Button variant="ghost" size="sm" onClick={() => setIsMigrationDialogOpen(true)} disabled={queryExecutionDisabled} className="h-7 text-[11px] gap-1 px-2 text-purple-500 hover:text-purple-600">
+                        <Button variant="ghost" size="sm" onClick={() => setIsMigrationDialogOpen(true)} disabled={queryExecutionDisabled || importExportDisabled} className="h-7 text-[11px] gap-1 px-2 text-purple-500 hover:text-purple-600">
                             <ArrowRightLeft className="w-3 h-3" /> {text.transfer}
                         </Button>
 
@@ -1180,6 +1183,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
                                                     metadata={metadata}
                                                     handleOpenCellInspector={handleOpenCellInspector}
                                                     copyRowAsSQL={copyRowAsSQL}
+                                                    exportAllowed={!importExportDisabled}
                                                     schema={schema}
                                                     tableName={cleanTableName || tableId}
                                                     dialect={dialect}

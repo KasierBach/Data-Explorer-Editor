@@ -19,6 +19,7 @@ import { csvDocument } from '@/core/utils/csv';
 
 interface QueryResultsProps {
     results: QueryResult | null;
+    exportAllowed: boolean;
     isLoading: boolean;
     isFetching?: boolean;
     error: Error | null;
@@ -39,6 +40,7 @@ interface QueryResultsProps {
 
 export const QueryResults: React.FC<QueryResultsProps> = ({
     results,
+    exportAllowed,
     isLoading,
     isFetching = false,
     error,
@@ -61,6 +63,7 @@ export const QueryResults: React.FC<QueryResultsProps> = ({
     const { isCompactMobileLayout, isSmallMobile } = useResponsiveLayoutMode();
     const hasExplainPlan = explainPlan !== null && explainPlan !== undefined;
     const isError = !!error;
+    const exportLabel = lang === 'vi' ? 'Xuất trang hiện tại' : 'Export current page';
     const renderDataContent = () => {
         if (isError) {
             return (
@@ -156,8 +159,11 @@ export const QueryResults: React.FC<QueryResultsProps> = ({
                     )}
                     {results && !error && (
                         <button
+                            type="button"
+                            disabled={!exportAllowed}
+                            aria-label={exportLabel}
                             onClick={() => {
-                                if (!results.rows?.length) return;
+                                if (!exportAllowed || !results.rows?.length) return;
                                 const cols = results.columns || Object.keys(results.rows[0] || {});
                                 const csv = csvDocument(cols, results.rows.map(row => cols.map(col => row[col])));
                                 const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -169,8 +175,8 @@ export const QueryResults: React.FC<QueryResultsProps> = ({
                                 URL.revokeObjectURL(url);
                                 toast.success(lang === 'vi' ? 'Đã xuất trang kết quả hiện tại' : 'Exported the current result page');
                             }}
-                            className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-green-500 transition-colors"
-                            title={lang === 'vi' ? 'Xuất trang hiện tại' : 'Export current page'}
+                            className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-green-500 transition-colors disabled:opacity-50"
+                            title={exportAllowed ? exportLabel : (lang === 'vi' ? 'Kết nối đã tắt nhập/xuất.' : 'Import/export is disabled for this connection.')}
                         >
                             <Download className="w-3.5 h-3.5" />
                         </button>

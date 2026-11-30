@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useERDLogic } from './useERDLogic';
 import { connectionService } from '@/core/services/ConnectionService';
 import { useAppStore } from '@/core/services/store';
@@ -19,7 +19,8 @@ interface ERDWorkspaceProps {
 }
 
 export const ERDWorkspace: React.FC<ERDWorkspaceProps> = ({ tabId, connectionId, database: databaseProp }) => {
-    const { state, actions } = useERDLogic(tabId, connectionId, databaseProp);
+    const workspaceRootRef = useRef<HTMLDivElement>(null);
+    const { state, actions } = useERDLogic(tabId, connectionId, workspaceRootRef, databaseProp);
     const connections = useAppStore(state => state.connections);
     const activeConnection = connections.find(c => c.id === connectionId);
     const [fitViewSignal, setFitViewSignal] = useState(0);
@@ -32,7 +33,7 @@ export const ERDWorkspace: React.FC<ERDWorkspaceProps> = ({ tabId, connectionId,
     }, [connectionId, activeConnection]); // Changed activeConnectionId to connectionId
 
     return (
-        <div className="h-full w-full bg-background relative flex overflow-hidden">
+        <div ref={workspaceRootRef} className="h-full w-full bg-background relative flex overflow-hidden">
             <ERDSidebar
                 isCollapsed={state.isSidebarCollapsed}
                 setCollapsed={actions.setSidebarCollapsed}
@@ -104,6 +105,7 @@ export const ERDWorkspace: React.FC<ERDWorkspaceProps> = ({ tabId, connectionId,
                         showMinimap={state.showMinimap}
                         setShowMinimap={actions.setShowMinimap}
                         handleAutoLayout={actions.handleAutoLayout}
+                        exportAllowed={state.exportAllowed}
                         handleExportPNG={actions.handleExportPNG}
                         handleExportSQL={actions.handleExportSQL}
                         performanceMode={state.performanceMode}
