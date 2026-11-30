@@ -53,6 +53,19 @@ describe('ConnectionDialog render', () => {
     });
 });
 
+it('shows the Redis workspace limit before choosing the engine or saving its connection', async () => {
+    setupStore();
+    render(<ConnectionDialog />);
+
+    const redis = screen.getByTitle('Redis');
+    expect(redis).toHaveTextContent('Workspace unavailable');
+    await userEvent.click(redis);
+    expect(screen.getByRole('status')).toHaveTextContent(/Redis 7\+.*ACL access.*EVAL_RO/i);
+    expect(screen.getByRole('button', { name: 'Test Connection' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save Connection' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Save & Connect' })).not.toBeInTheDocument();
+});
+
 describe('connection URI transport', () => {
     it.each([
         ['clickhouses://user@db.example.com/analytics', { type: 'clickhouse', port: 8443, tls: true }],

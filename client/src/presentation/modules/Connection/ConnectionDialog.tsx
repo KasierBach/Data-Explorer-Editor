@@ -459,6 +459,9 @@ export const ConnectionDialog: React.FC = () => {
                                                 >
                                                     {engine.icon}
                                                     <span className="text-[10px] font-medium leading-tight">{engine.label}</span>
+                                                    {engine.value === 'redis' && (
+                                                        <span className="text-[10px] leading-tight">{t ? 'Chưa có workspace' : 'Workspace unavailable'}</span>
+                                                    )}
                                                 </button>
                                             );
                                         })}
@@ -915,6 +918,13 @@ export const ConnectionDialog: React.FC = () => {
                             </div>
                         )}
 
+                        {type === 'redis' && (
+                            <p role="status" className="rounded-lg border border-border/60 bg-muted/30 p-2.5 text-xs text-muted-foreground">
+                                {t
+                                    ? 'Bạn có thể kiểm tra và lưu kết nối Redis. Workspace chưa hỗ trợ mở Redis. Đường đọc qua API cần Redis 7+ và quyền ACL cho EVAL_RO nội bộ.'
+                                    : 'You can test and save this Redis connection. The workspace cannot open Redis yet. API reads require Redis 7+ and ACL access for internal EVAL_RO scripts.'}
+                            </p>
+                        )}
                         {/* Action Buttons Row */}
                         <div className="flex items-center justify-between gap-3">
                             <Button
@@ -941,7 +951,11 @@ export const ConnectionDialog: React.FC = () => {
                                 <Button size="sm" onClick={handleSave} disabled={isSaving} className="bg-violet-600 hover:bg-violet-700 text-white min-w-[110px] text-xs h-8">
                                     {isSaving
                                         ? (t ? 'Đang lưu...' : 'Saving...')
-                                        : (isEditing ? (t ? 'Lưu thay đổi' : 'Save Changes') : (t ? 'Lưu & Kết nối' : 'Save & Connect'))}
+                                        : isEditing
+                                            ? (t ? 'Lưu thay đổi' : 'Save Changes')
+                                            : type === 'redis'
+                                                ? (t ? 'Lưu kết nối' : 'Save Connection')
+                                                : (t ? 'Lưu & Kết nối' : 'Save & Connect')}
                                 </Button>
                             </div>
                         </div>

@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useDatabaseHierarchy } from '@/presentation/hooks/useDatabase';
+import { connectionService } from '@/core/services/ConnectionService';
 import { NoSqlSidebar } from './NoSqlSidebar';
 
 const setNosqlDatabase = vi.fn();
 const setNosqlCollection = vi.fn();
+const fixture = vi.hoisted(() => ({ connectionType: 'mongodb' }));
 
 vi.mock('@/core/services/store', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector({
@@ -15,12 +18,12 @@ vi.mock('@/core/services/store', () => ({
     nosqlActiveDatabase: null,
     setNosqlDatabase,
     setNosqlCollection,
-    connections: [{ id: 'mongo-1', name: 'Mongo', type: 'mongodb' }],
+    connections: [{ id: 'mongo-1', name: 'Saved connection', type: fixture.connectionType }],
   }),
 }));
 
 vi.mock('@/presentation/hooks/useDatabase', () => ({
-  useDatabaseHierarchy: () => ({ data: [], isLoading: false }),
+  useDatabaseHierarchy: vi.fn(() => ({ data: [], isLoading: false })),
 }));
 
 vi.mock('@/core/services/SearchService', () => ({
@@ -49,6 +52,11 @@ vi.mock('@/core/services/ConnectionService', () => ({
 }));
 
 describe('NoSqlSidebar search', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fixture.connectionType = 'mongodb';
+  });
+
   it('opens the database and collection returned by indexed search', async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -66,5 +74,21 @@ describe('NoSqlSidebar search', () => {
       expect(setNosqlDatabase).toHaveBeenCalledWith('warehouse');
       expect(setNosqlCollection).toHaveBeenCalledWith('products');
     });
+  });
+
+  it('does not connect or load a hierarchy for a restored Redis selection', () => {
+    fixture.connectionType = 'redis';
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NoSqlSidebar />
+      </QueryClientProvider>,
+    );
+
+    expect(useDatabaseHierarchy).toHaveBeenCalledWith(null, 'mongo-1', false);
+    expect(connectionService.setActiveConnection).not.toHaveBeenCalled();
+    expect(screen.getByText('No active connection')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh Explorer' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create database' })).toBeDisabled();
+    expect(screen.getByRole('textbox')).toBeDisabled();
   });
 });

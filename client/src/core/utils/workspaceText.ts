@@ -332,7 +332,7 @@ const workspaceText = {
                 },
                 nosql: {
                     title: 'Chưa có kết nối NoSQL',
-                    description: 'Thêm kết nối MongoDB hoặc Redis để bắt đầu trực quan hóa.',
+                    description: 'Thêm kết nối MongoDB hoặc Atlas để bắt đầu trực quan hóa.',
                 },
             },
             selectConnection: {
@@ -379,6 +379,7 @@ const workspaceText = {
             deleteConnectionFallback: 'Lỗi khi xóa kết nối',
             selectInstance: 'Chọn cơ sở dữ liệu',
             noSqlInstances: 'Cơ sở dữ liệu NoSQL',
+            redisWorkspaceUnavailable: 'Chưa có workspace Redis',
             sqlInstances: 'Cơ sở dữ liệu SQL',
             availableInstances: 'Cơ sở dữ liệu hiện có',
             provisionServer: 'Thêm máy chủ mới',
@@ -388,7 +389,7 @@ const workspaceText = {
         },
         noSqlSidebar: {
             searchPlaceholder: 'Tìm document/collection...',
-            onlySupports: 'Không gian NoSQL chỉ hỗ trợ kết nối MongoDB hoặc Redis.',
+            onlySupports: 'Không gian NoSQL hỗ trợ kết nối MongoDB và Atlas.',
             currentSelection: (type: string) => `Bạn đang chọn: ${type}`,
             scanningBson: 'Đang quét BSON',
             noCollectionsFound: 'Không tìm thấy collection',
@@ -409,7 +410,7 @@ const workspaceText = {
             treeDescription: 'Giữ nguyên cấu trúc BSON/JSON để kiểm tra document thật.',
             docsLabel: 'tài liệu',
             waitingTitle: 'NoSQL workspace đang chờ kết nối phù hợp...',
-            waitingDescription: 'Bạn đang chọn một kết nối SQL. Hãy chọn MongoDB hoặc Redis ở sidebar để mở NoSQL Studio.',
+            waitingDescription: 'Chọn MongoDB hoặc Atlas trong thanh bên để mở NoSQL Studio.',
             guardrailsTitle: 'Guardrails NoSQL',
             closeCollection: 'Đóng collection',
             aggregationBuilder: 'Trình dựng Aggregation Pipeline',
@@ -1290,7 +1291,7 @@ const workspaceText = {
                 },
                 nosql: {
                     title: 'No NoSQL Connections',
-                    description: 'Add a MongoDB or Redis connection to start visualizing.',
+                    description: 'Add a MongoDB or Atlas connection to start visualizing.',
                 },
             },
             selectConnection: {
@@ -1337,6 +1338,7 @@ const workspaceText = {
             deleteConnectionFallback: 'Error deleting connection',
             selectInstance: 'Select Instance',
             noSqlInstances: 'NoSQL Instances',
+            redisWorkspaceUnavailable: 'Redis workspace unavailable',
             sqlInstances: 'SQL Instances',
             availableInstances: 'Available Instances',
             provisionServer: 'Provision New Server',
@@ -1346,7 +1348,7 @@ const workspaceText = {
         },
         noSqlSidebar: {
             searchPlaceholder: 'Find document/collection...',
-            onlySupports: 'The NoSQL workspace only supports MongoDB or Redis connections.',
+            onlySupports: 'The NoSQL workspace supports MongoDB and Atlas connections.',
             currentSelection: (type: string) => `Current selection: ${type}`,
             scanningBson: 'Scanning BSON',
             noCollectionsFound: 'No collections found',
@@ -1367,7 +1369,7 @@ const workspaceText = {
             treeDescription: 'Preserve BSON/JSON structure so you can inspect the real document shape.',
             docsLabel: 'docs',
             waitingTitle: 'Waiting for a NoSQL connection...',
-            waitingDescription: 'You are currently selecting a relational connection. Choose MongoDB or Redis from the sidebar to open the NoSQL Studio.',
+            waitingDescription: 'Choose MongoDB or Atlas in the sidebar to open NoSQL Studio.',
             guardrailsTitle: 'NoSQL guardrails',
             closeCollection: 'Close collection',
             aggregationBuilder: 'Aggregation Pipeline Builder',
