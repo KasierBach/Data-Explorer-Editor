@@ -172,7 +172,9 @@ test('real keyboard login, connection, query save and Profile round-trip', async
   const sql = 'SELECT 42 AS keyboard_value';
   await typeField(page, editor, sql);
   await page.keyboard.press('Control+Enter');
-  await expect(page.getByText('42', { exact: true })).toBeVisible();
+  const resultCell = page.locator('button[data-result-column="keyboard_value"][data-result-row="0"]');
+  await expect(resultCell).toBeVisible();
+  await expect(resultCell).toHaveText('42');
   await page.keyboard.press('Control+KeyS');
   const saveDialog = page.getByRole('dialog');
   await expect(saveDialog).toBeVisible();
