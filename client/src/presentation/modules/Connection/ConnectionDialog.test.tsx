@@ -51,6 +51,21 @@ describe('ConnectionDialog render', () => {
             expect(screen.getByTitle(label)).toBeDefined();
         }
     });
+
+    it.each([
+        ['en', 'Workspace unavailable', 'Server SQLite File Path', /Test closes that handle/, 'Save Connection'],
+        ['vi', 'Chưa có workspace', 'Đường dẫn SQLite trên server', /Test đóng database/, 'Lưu kết nối'],
+    ])('explains the SQLite file and workspace limits before saving in %s', async (lang, badge, pathLabel, lifetime, save) => {
+        setupStore({ lang });
+        render(<ConnectionDialog />);
+
+        const sqlite = screen.getByTitle('SQLite');
+        expect(sqlite).toHaveTextContent(badge);
+        await userEvent.click(sqlite);
+
+        expect(screen.getByLabelText(pathLabel)).toHaveAccessibleDescription(lifetime);
+        expect(screen.getByRole('button', { name: save })).toBeEnabled();
+    });
 });
 
 describe('connection URI transport', () => {

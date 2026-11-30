@@ -242,3 +242,36 @@ test('real typed row mutation and another user cannot read or write the private 
     await otherContext.close();
   }
 });
+
+test('real SQLite Test and Save describe the server path and leave the SQL workspace unopened', async ({ page }) => {
+  await login(page, emails[1]);
+  const sqliteName = `SQLite fixture ${suffix}`;
+  await page.getByRole('heading', { name: 'New Connection', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const sqlite = dialog.getByTitle('SQLite');
+  await expect(sqlite).toContainText('Workspace unavailable');
+  await sqlite.click();
+  await dialog.getByLabel('Display Name', { exact: true }).fill(sqliteName);
+
+  const path = dialog.getByLabel('Server SQLite File Path', { exact: true });
+  await expect(path).toHaveAccessibleDescription(/Test closes that handle/);
+  await path.fill(':memory:');
+  const testResponse = page.waitForResponse(response => response.url() === `${api}/connections/test` && response.request().method() === 'POST');
+  await dialog.getByRole('button', { name: 'Test Connection', exact: true }).click();
+  const tested = await testResponse;
+  expect(tested.status()).toBe(201);
+  expect((await tested.json()).data).toMatchObject({ status: 'healthy' });
+  await expect(dialog.getByText(/Connection Successful/)).toBeVisible();
+
+  const saveResponse = page.waitForResponse(response => response.url() === `${api}/connections` && response.request().method() === 'POST');
+  await dialog.getByRole('button', { name: 'Save Connection', exact: true }).click();
+  const saved = await saveResponse;
+  expect(saved.status()).toBe(201);
+  expect((await saved.json()).data).toMatchObject({ name: sqliteName, type: 'sqlite', database: ':memory:' });
+  await expect(dialog).not.toBeVisible();
+  const selector = page.getByRole('combobox', { name: 'Select Instance', exact: true });
+  await expect(selector).toHaveText('Select Instance');
+  await selector.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await expect(page.getByRole('option', { name: sqliteName })).toHaveCount(0);
+});

@@ -459,6 +459,9 @@ export const ConnectionDialog: React.FC = () => {
                                                 >
                                                     {engine.icon}
                                                     <span className="text-[10px] font-medium leading-tight">{engine.label}</span>
+                                                    {engine.value === 'sqlite' && (
+                                                        <span className="text-[10px] leading-tight">{t ? 'Chưa có workspace' : 'Workspace unavailable'}</span>
+                                                    )}
                                                 </button>
                                             );
                                         })}
@@ -536,10 +539,21 @@ export const ConnectionDialog: React.FC = () => {
 
                                 {isFileType && (
                                     <div className="space-y-2.5">
-                                        <div className="flex items-center gap-1.5 text-xs font-medium"><Database className="w-3.5 h-3.5 text-muted-foreground" /> {t ? 'Đường dẫn file' : 'File Path'}</div>
+                                        <div className="flex items-center gap-1.5 text-xs font-medium"><Database className="w-3.5 h-3.5 text-muted-foreground" /> {t ? 'File SQLite trên server' : 'Server-side SQLite file'}</div>
                                         <div className="space-y-1">
-                                            <Label htmlFor="connection-database" className="text-[10px] text-muted-foreground">{t ? 'Đường dẫn SQLite' : 'SQLite File Path'}</Label>
-                                            <Input id="connection-database" value={database} onChange={e => { setDatabase(e.target.value); setError(null); }} placeholder="/path/to/database.sqlite or :memory:" className="h-9 font-mono text-xs" />
+                                            <Label htmlFor="connection-database" className="text-[10px] text-muted-foreground">{t ? 'Đường dẫn SQLite trên server' : 'Server SQLite File Path'}</Label>
+                                            <Input id="connection-database" aria-describedby="sqlite-connection-help" value={database} onChange={e => { setDatabase(e.target.value); setError(null); }} placeholder="/path/to/database.sqlite" className="h-9 font-mono text-xs" />
+                                            <div id="sqlite-connection-help" className="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-2.5 text-xs text-muted-foreground">
+                                                <p>{t
+                                                    ? 'Bạn có thể kiểm tra và lưu cấu hình SQLite. Workspace SQL hiện chưa mở được kết nối SQLite.'
+                                                    : 'You can test and save the SQLite configuration. The SQL workspace cannot open SQLite connections yet.'}</p>
+                                                <p>{t
+                                                    ? 'Chỉ dùng đường dẫn tuyệt đối do quản trị viên server cấp. Trình duyệt không tải file lên. Nếu sai tên file, bước Test có thể tạo một file trống.'
+                                                    : 'Use an absolute path approved by the server administrator. The browser does not upload files. A mistyped path can create an empty file during Test.'}</p>
+                                                <p>{t
+                                                    ? ':memory: chỉ tồn tại trong lần mở hiện tại. Test đóng database đó, và dữ liệu trong bộ nhớ sẽ mất khi kết nối đóng hoặc server khởi động lại.'
+                                                    : ':memory: lasts only while its database handle is open. Test closes that handle. In-memory data is lost when the pool closes or the server restarts.'}</p>
+                                            </div>
                                         </div>
                                     </div>
                                 )}
@@ -941,7 +955,11 @@ export const ConnectionDialog: React.FC = () => {
                                 <Button size="sm" onClick={handleSave} disabled={isSaving} className="bg-violet-600 hover:bg-violet-700 text-white min-w-[110px] text-xs h-8">
                                     {isSaving
                                         ? (t ? 'Đang lưu...' : 'Saving...')
-                                        : (isEditing ? (t ? 'Lưu thay đổi' : 'Save Changes') : (t ? 'Lưu & Kết nối' : 'Save & Connect'))}
+                                        : isEditing
+                                            ? (t ? 'Lưu thay đổi' : 'Save Changes')
+                                            : isFileType
+                                                ? (t ? 'Lưu kết nối' : 'Save Connection')
+                                                : (t ? 'Lưu & Kết nối' : 'Save & Connect')}
                                 </Button>
                             </div>
                         </div>

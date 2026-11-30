@@ -1,5 +1,8 @@
 import { SqliteStrategy } from '../../database-strategies/sqlite.strategy';
 import Database from 'better-sqlite3';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SqlUtil } from '../../utils/sql.util';
 
 // These are native SQLite executions: rowCount is measured before the 50k slice.
@@ -153,5 +156,85 @@ describe('SqliteStrategy', () => {
     for await (const row of stream) rows.push(row);
     expect(rows).toEqual([{ id: 1 }]);
     expect(stream[Symbol.asyncIterator]).toBeDefined();
+  });
+});
+
+describe('SqliteStrategy native connection lifetime', () => {
+  const strategy = new SqliteStrategy();
+  let directory: string;
+  let pools: Database.Database[];
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'data-explorer-de07-'));
+    pools = [];
+  });
+
+  afterEach(async () => {
+    try {
+      for (const pool of pools) {
+        if (pool.open) await strategy.closePool(pool);
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  function open(database: string) {
+    const pool = strategy.createPool({ database });
+    pools.push(pool);
+    return pool;
+  }
+
+  it('reopens an existing file and can browse and update its main schema', async () => {
+    const path = join(directory, 'persistent.sqlite');
+    const initial = open(path);
+    initial.exec(
+      "CREATE TABLE notes (id INTEGER PRIMARY KEY, content TEXT); INSERT INTO notes VALUES (1, 'saved')",
+    );
+    await strategy.closePool(initial);
+
+    const reopened = open(path);
+    await expect(strategy.getSchemas(reopened)).resolves.toEqual([
+      expect.objectContaining({ id: 'schema:main', name: 'main' }),
+    ]);
+    await expect(strategy.getTables(reopened, 'main')).resolves.toEqual([
+      expect.objectContaining({ name: 'notes', parentId: 'schema:main' }),
+    ]);
+    expect(strategy.quoteTable('public', 'notes')).toBe('"main"."notes"');
+    await strategy.updateRow(reopened, {
+      schema: 'main',
+      table: 'notes',
+      pkColumn: 'id',
+      pkValue: 1,
+      updates: { content: 'updated' },
+    });
+    await strategy.closePool(reopened);
+
+    const final = open(path);
+    expect(final.prepare('SELECT content FROM main.notes').get()).toEqual({
+      content: 'updated',
+    });
+  });
+
+  it('can create an empty file when the supplied filename does not exist', async () => {
+    const path = join(directory, 'missing.sqlite');
+    expect(existsSync(path)).toBe(false);
+    const pool = open(path);
+    await expect(strategy.getTables(pool, 'main')).resolves.toEqual([]);
+    await strategy.closePool(pool);
+    expect(existsSync(path)).toBe(true);
+  });
+
+  it('loses in-memory data when the handle closes and a new pool opens', async () => {
+    const initial = open(':memory:');
+    initial.exec('CREATE TABLE notes (id INTEGER PRIMARY KEY)');
+    await expect(strategy.getTables(initial, 'main')).resolves.toEqual([
+      expect.objectContaining({ name: 'notes' }),
+    ]);
+    await strategy.closePool(initial);
+    expect(initial.open).toBe(false);
+
+    const reopened = open(':memory:');
+    await expect(strategy.getTables(reopened, 'main')).resolves.toEqual([]);
   });
 });
