@@ -77,8 +77,8 @@ export function EditorSection({ lang }: Props) {
                     <div className="p-6 border rounded-2xl bg-muted/5 group hover:border-primary/50 transition-colors">
                         <h5 className="font-bold text-sm mb-3 flex items-center gap-2"><Zap className="w-4 h-4 text-blue-500" />{t ? 'Format bằng nút trực tiếp' : 'Use the direct Format button'}</h5>
                         <p className="text-xs text-muted-foreground leading-relaxed">{t
-                            ? 'Bấm Format trên toolbar để định dạng query. App không đăng ký binding SQL Shift+Alt+F; không coi format là bước kiểm chứng ngữ nghĩa hoặc linter dialect.'
-                            : 'Press Format in the toolbar to format a query. The app does not register a SQL Shift+Alt+F binding; formatting is not semantic verification or dialect linting.'}</p>
+                            ? 'Bấm Format trên toolbar để dùng dialect của kết nối SQL đang chọn. CockroachDB dùng dialect PostgreSQL cho cú pháp tương thích. ClickHouse giữ nguyên hoa/thường. Nếu kết nối chưa được hỗ trợ hoặc formatter lỗi, ứng dụng báo lý do và giữ nguyên bản nháp. App không có phím tắt SQL Shift+Alt+F. Format chỉ định dạng văn bản, việc kiểm tra ngữ nghĩa cần thực hiện riêng.'
+                            : 'Press Format in the toolbar to use the active SQL connection’s dialect. CockroachDB uses the PostgreSQL dialect for compatible syntax. ClickHouse preserves letter case. If the connection is unsupported or formatting fails, the app reports the reason and keeps your draft unchanged. The app has no SQL Shift+Alt+F shortcut. Formatting changes the text layout. Verify SQL semantics separately.'}</p>
                     </div>
                     <div className="p-6 border rounded-2xl bg-muted/5 group hover:border-primary/50 transition-colors">
                         <h5 className="font-bold text-sm mb-3 flex items-center gap-2"><Activity className="w-4 h-4 text-emerald-500" />{t ? 'Stop và Active Queries' : 'Stop and Active Queries'}</h5>

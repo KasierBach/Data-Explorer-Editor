@@ -242,3 +242,33 @@ test('real typed row mutation and another user cannot read or write the private 
     await otherContext.close();
   }
 });
+
+test('real SQL Format reports parser errors and keeps the exact draft until formatting succeeds', async ({ page }) => {
+  const token = await login(page, emails[1]);
+  const formatConnection = `Format fixture ${suffix}`;
+  const created = await page.request.post(`${api}/connections`, {
+    headers: { Authorization: `Bearer ${token}`, 'x-requested-with': 'XMLHttpRequest' },
+    data: { name: formatConnection, type: 'postgres', host: '127.0.0.1', port: 15432,
+      username: 'e2e', password: 'e2e-local-only', database: 'data_explorer_e2e', tls: false },
+  });
+  expect(created.status()).toBe(201);
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Select Instance' })).toHaveText(formatConnection);
+  await page.getByRole('heading', { name: 'New Query', exact: true }).click();
+
+  const format = page.getByRole('button', { name: 'Format', exact: true });
+  const readDraft = () => page.evaluate(() => {
+    const { state } = JSON.parse(localStorage.getItem('data-explorer-storage') ?? '{"state":{}}');
+    return state.tabs?.find((tab: { id: string }) => tab.id === state.activeTabId)?.metadata?.sql;
+  });
+  const broken = 'select   )';
+  await replaceSql(page, broken);
+  await expect.poll(readDraft).toBe(broken);
+  await format.click();
+  await expect(page.getByText('Could not format SQL. Your draft is unchanged.', { exact: true })).toBeVisible();
+  await expect.poll(readDraft).toBe(broken);
+
+  await replaceSql(page, 'select 7::int as value');
+  await format.click();
+  await expect.poll(readDraft).toBe('SELECT\n  7::int AS value');
+});
