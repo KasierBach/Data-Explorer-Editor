@@ -450,6 +450,9 @@ const workspaceText = {
             noMessages: 'Không có thông báo nào.',
         },
         queryEditor: {
+            formatRequiresConnection: 'Chọn kết nối SQL trước khi định dạng.',
+            formatUnsupported: 'Chưa hỗ trợ định dạng SQL cho kết nối này.',
+            formatFailed: 'Không thể định dạng SQL. Bản nháp vẫn giữ nguyên.',
             explainPrompt: 'Giải thích câu SQL này theo đúng thứ tự thực thi. Không sinh SQL mới. Trả lời bằng markdown với các phần: Tóm tắt tổng thể, Giải thích từng bước, và Lưu ý/rủi ro nếu có. Nếu là nhiều statement, hãy giải thích lần lượt từng statement.',
             readOnlyGuardrail: 'Kết nối đang ở chế độ chỉ đọc',
             executionDisabledGuardrail: 'đã tắt chạy truy vấn',
@@ -1408,6 +1411,9 @@ const workspaceText = {
             noMessages: 'No messages to display.',
         },
         queryEditor: {
+            formatRequiresConnection: 'Select a SQL connection before formatting.',
+            formatUnsupported: 'SQL formatting is unavailable for this connection.',
+            formatFailed: 'Could not format SQL. Your draft is unchanged.',
             explainPrompt: 'Explain this SQL in execution order. Do not generate new SQL. Return markdown with sections for overall summary, step-by-step explanation, and important notes or risks. If this is a multi-statement script, explain each statement in order.',
             readOnlyGuardrail: 'Connection is read-only',
             executionDisabledGuardrail: 'query execution is disabled',

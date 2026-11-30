@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { SqlEditor } from '@/presentation/components/code-editor/SqlEditor';
 import type { editor } from 'monaco-editor';
+import type { SqlLanguage } from 'sql-formatter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { connectionService } from '@/core/services/ConnectionService';
 import { apiService } from '@/core/services/api.service';
@@ -10,7 +11,8 @@ import { assertAiEnabled, isAiEnabled } from '@/core/services/aiAccountPolicy';
 import { SavedQueriesDialog } from './SavedQueriesDialog';
 import { QueryHistoryDialog } from './QueryHistoryDialog';
 import { ActiveQueriesPanel } from './ActiveQueriesPanel';
-import type { QueryResult } from '@/core/domain/entities';
+import type { ConnectionType, QueryResult } from '@/core/domain/entities';
+import { canImportExportConnection } from '@/core/utils/connectionTransferPolicy';
 import { QueryResults } from './QueryResults';
 import { useSchemaInfo } from '@/presentation/hooks/useSchemaInfo';
 import { useResponsiveLayoutMode } from '@/presentation/hooks/useResponsiveLayoutMode';
@@ -38,6 +40,15 @@ type AiExplanationResponse = {
 };
 
 const SQL_SEQUENCE_TYPES = new Set(['postgres', 'cockroach', 'mysql', 'mariadb', 'mssql', 'sqlite', 'clickhouse']);
+const SQL_FORMAT_LANGUAGES = new Map<ConnectionType, SqlLanguage>([
+    ['postgres', 'postgresql'],
+    ['cockroach', 'postgresql'],
+    ['mysql', 'mysql'],
+    ['mariadb', 'mariadb'],
+    ['mssql', 'transactsql'],
+    ['sqlite', 'sqlite'],
+    ['clickhouse', 'clickhouse'],
+]);
 
 function getErrorMessage(error: unknown) {
     return error instanceof Error ? error.message : 'Unexpected error';
@@ -436,15 +447,32 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
     };
 
     const handleFormat = async () => {
+        if (!query.trim()) return;
+        if (!activeConnection) {
+            toast.error(text.formatRequiresConnection);
+            return;
+        }
+        const language = SQL_FORMAT_LANGUAGES.get(activeConnection.type);
+        if (!language) {
+            toast.error(text.formatUnsupported);
+            return;
+        }
+
         try {
             const { format } = await import('sql-formatter');
+            const current = useAppStore.getState();
+            if (current.activeTabId !== tabId
+                || current.activeConnectionId !== activeConnection.id
+                || current.connections.find(connection => connection.id === activeConnection.id)?.type !== activeConnection.type) return;
+
             const formatted = format(query, {
-                language: activeConnection?.type === 'mysql' ? 'mysql' : 'postgresql',
-                keywordCase: 'upper',
+                language,
+                // ClickHouse identifiers are case-sensitive, including names the formatter treats as keywords.
+                keywordCase: language === 'clickhouse' ? 'preserve' : 'upper',
             });
-            setQuery(formatted);
-        } catch (formatError) {
-            console.error('Formatting failed', formatError);
+            setQuery(currentQuery => currentQuery === query ? formatted : currentQuery);
+        } catch {
+            toast.error(text.formatFailed);
         }
     };
 
@@ -643,6 +671,7 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
                     >
                         <QueryResults
                             results={results || null}
+                            exportAllowed={scopeMatches && canImportExportConnection(activeConnection)}
                             isLoading={isLoading}
                             isFetching={isFetching}
                             error={(error as Error) || null}

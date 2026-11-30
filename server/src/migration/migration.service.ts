@@ -91,6 +91,7 @@ export class MigrationService {
       host: connection.host,
       port: connection.port,
       database: connection.database,
+      tls: connection.tls,
     });
   }
 
@@ -102,6 +103,7 @@ export class MigrationService {
       host?: string | null;
       port?: number | null;
       database?: string | null;
+      tls?: boolean;
     },
   ): void {
     if (
@@ -109,7 +111,8 @@ export class MigrationService {
       expected.type !== actual.type ||
       expected.host !== actual.host ||
       expected.port !== actual.port ||
-      expected.database !== actual.database
+      expected.database !== actual.database ||
+      expected.tls !== actual.tls
     ) {
       throw new ForbiddenException(
         'Migration endpoint changed after authorization. Start a new migration after reviewing the connection.',
@@ -364,6 +367,7 @@ export class MigrationService {
       username: conn.username,
       password: conn.password,
       database: conn.database,
+      tls: conn.tls,
       statementTimeout: 3600000, // 1 hour safety timeout
       queryTimeout: 3600000,
     };

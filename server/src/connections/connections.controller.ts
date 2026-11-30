@@ -44,6 +44,15 @@ export class ConnectionsController {
     return this.connectionsService.findOne(id, req.user.id);
   }
 
+  @Post(':id/test')
+  testSaved(
+    @Param('id') id: string,
+    @Body() draft: CreateConnectionDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.connectionsService.testSaved(id, draft, req.user.id);
+  }
+
   @Post(':id/health-check')
   @Throttle({ default: { limit: 180, ttl: 60000 } })
   checkHealth(@Param('id') id: string, @Req() req: AuthenticatedRequest) {

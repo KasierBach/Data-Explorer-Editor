@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { Client as SshClient } from 'ssh2';
+import { Client as SshClient, type ConnectConfig } from 'ssh2';
 import { createServer, Server, Socket } from 'net';
 import type { Duplex } from 'stream';
 import { validateHost } from '../common/utils/ssrf-validator.util';
@@ -30,6 +30,7 @@ interface TunnelOwner {
   server?: Server;
   active?: ActiveTunnel;
   sockets: Set<Duplex>;
+  channels: Set<Duplex>;
   aborted: boolean;
   sshReady: boolean;
   sshClosed: boolean;
@@ -128,6 +129,7 @@ export class SshTunnelService implements OnModuleDestroy {
       resolve,
       reject,
       sockets: new Set(),
+      channels: new Set(),
       aborted: false,
       sshReady: false,
       sshClosed: false,
@@ -170,14 +172,18 @@ export class SshTunnelService implements OnModuleDestroy {
     this.assertSafeTarget(config, isSafeTarget);
     const sshClient = new SshClient();
     owner.sshClient = sshClient;
-    const connConfig: any = {
+    const connConfig: ConnectConfig = {
       host: config.sshHost,
       port: config.sshPort,
       username: config.sshUsername,
     };
     if (config.sshPrivateKey) {
-      connConfig.privateKey = Buffer.from(config.sshPrivateKey, 'base64');
+      connConfig.privateKey = config.sshPrivateKey.startsWith('-----BEGIN ')
+        ? config.sshPrivateKey
+        : Buffer.from(config.sshPrivateKey, 'base64');
       if (config.sshPassphrase) connConfig.passphrase = config.sshPassphrase;
+    } else if (config.sshPassphrase) {
+      connConfig.password = config.sshPassphrase;
     }
 
     sshClient.once('ready', () => {
@@ -268,9 +274,9 @@ export class SshTunnelService implements OnModuleDestroy {
     }
   }
 
-  private ownSocket(owner: TunnelOwner, socket: Duplex): void {
-    owner.sockets.add(socket);
-    socket.once('close', () => owner.sockets.delete(socket));
+  private ownSocket(sockets: Set<Duplex>, socket: Duplex): void {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
     socket.on('error', () => socket.destroy());
   }
 
@@ -279,7 +285,7 @@ export class SshTunnelService implements OnModuleDestroy {
     config: SshTunnelConfig,
     sock: Socket,
   ): void {
-    this.ownSocket(owner, sock);
+    this.ownSocket(owner.sockets, sock);
     if (owner.aborted || !owner.sshClient) {
       sock.destroy();
       return;
@@ -291,7 +297,7 @@ export class SshTunnelService implements OnModuleDestroy {
         config.dbHost,
         config.dbPort,
         (error, stream) => {
-          if (stream) this.ownSocket(owner, stream);
+          if (stream) this.ownSocket(owner.channels, stream);
           if (error || owner.aborted || sock.destroyed) {
             sock.destroy();
             stream?.destroy();
@@ -360,6 +366,15 @@ export class SshTunnelService implements OnModuleDestroy {
         await owner.listenSettled;
         const results = await Promise.allSettled([
           ...[...owner.sockets].map((socket) => this.closeSocket(socket)),
+          // ssh2 can finish the transport without emitting a channel close.
+          // Destroy each channel and use transport closure as its drain barrier.
+          ...[...owner.channels].map(
+            (channel) =>
+              new Promise<void>((resolve) => {
+                channel.destroy();
+                resolve();
+              }),
+          ),
           this.closeSshClient(owner),
           this.closeServer(owner),
         ]);
@@ -370,6 +385,7 @@ export class SshTunnelService implements OnModuleDestroy {
       } finally {
         owner.reject(reason);
         this.ownedStates.delete(owner);
+        owner.channels.clear();
         if (closed) this.logger.log(`SSH tunnel ${owner.key} closed`);
         else
           this.logger.warn(

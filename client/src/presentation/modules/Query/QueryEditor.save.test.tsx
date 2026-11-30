@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAppStore, type SavedQuery, type Tab } from '@/core/services/store';
+import type { ConnectionType } from '@/core/domain/entities';
 import { apiService } from '@/core/services/api.service';
 import { QueryEditor } from './QueryEditor';
 
@@ -39,7 +40,12 @@ vi.mock('@/presentation/hooks/useVerticalResizablePanel', () => ({
 }));
 vi.mock('./hooks', () => ({ useQueryDashboard: () => ({ isDashboardDialogOpen: false }) }));
 vi.mock('./components/QueryToolbar', () => ({
-  QueryToolbar: ({ onSave }: { onSave: () => void }) => <button onClick={onSave}>Save draft</button>,
+  QueryToolbar: ({ onSave, onFormat }: { onSave: () => void; onFormat: () => void }) => (
+    <>
+      <button onClick={onSave}>Save draft</button>
+      <button onClick={onFormat}>Format draft</button>
+    </>
+  ),
 }));
 vi.mock('./QueryResults', () => ({ QueryResults: () => null }));
 vi.mock('./SavedQueriesDialog', () => ({ SavedQueriesDialog: () => null }));
@@ -280,5 +286,125 @@ describe('QueryEditor save persistence boundary', () => {
     expect(persistedSql()).toBe(SQL);
     expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.executeQuery).not.toHaveBeenCalled();
+  });
+});
+
+describe('QueryEditor format draft persistence', () => {
+  async function formatDraft() {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Format draft' }));
+      await vi.dynamicImportSettled();
+    });
+  }
+
+  it.each<{ engine: ConnectionType; sql: string; formatted: string }>([
+    {
+      engine: 'mssql',
+      sql: 'select @@ROWCOUNT as [affected], @name as [user];',
+      formatted: 'SELECT\n  @@ROWCOUNT AS [affected],\n  @name AS [user];',
+    },
+    {
+      engine: 'mariadb',
+      sql: 'select ifnull(`display name`, "guest") from `account` # report',
+      formatted: 'SELECT\n  ifnull(`display name`, "guest")\nFROM\n  `account` # report',
+    },
+    {
+      engine: 'clickhouse',
+      sql: 'select count() from events final where id = {id:UInt64} settings max_threads=2',
+      formatted: 'select\n  count()\nfrom\n  events final\nwhere\n  id = {id:UInt64}\nsettings\n  max_threads = 2',
+    },
+    {
+      engine: 'sqlite',
+      sql: 'select [value] from [notes] where id == 1',
+      formatted: 'SELECT\n  [value]\nFROM\n  [notes]\nWHERE\n  id == 1',
+    },
+    {
+      engine: 'postgres',
+      sql: 'select $1::int as id, $$value$$ as label',
+      formatted: 'SELECT\n  $1::int AS id,\n  $$value$$ AS label',
+    },
+    {
+      engine: 'mysql',
+      sql: 'select `display name` from `account` where id <=> ?',
+      formatted: 'SELECT\n  `display name`\nFROM\n  `account`\nWHERE\n  id <=> ?',
+    },
+    {
+      engine: 'cockroach',
+      sql: 'select id::int from accounts limit 5',
+      formatted: 'SELECT\n  id::int\nFROM\n  accounts\nLIMIT\n  5',
+    },
+  ])('formats $engine with its connection dialect and persists that result', async ({ engine, sql, formatted }) => {
+    useAppStore.setState({ connections: [{ id: 'connection-a', type: engine, name: 'Fixture database' }] });
+    prepare('create dialog');
+    fireEvent.change(editor(), { target: { value: sql } });
+    await formatDraft();
+
+    expect(editor()).toHaveValue(formatted);
+    expect(mocks.error).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(persistedSql()).toBe(formatted);
+    expect(mocks.executeQuery).not.toHaveBeenCalled();
+  });
+
+  it('shows a parse failure and leaves the draft and its persisted text unchanged', async () => {
+    const malformed = "select   'unterminated \n  ";
+    prepare('create dialog');
+    fireEvent.change(editor(), { target: { value: malformed } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(persistedSql()).toBe(malformed);
+
+    await formatDraft();
+    expect(mocks.error).toHaveBeenCalledWith('Could not format SQL. Your draft is unchanged.');
+    expect(editor()).toHaveValue(malformed);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(persistedSql()).toBe(malformed);
+    expect(mocks.executeQuery).not.toHaveBeenCalled();
+  });
+
+  it('keeps the draft when the active engine has no SQL formatter dialect', async () => {
+    useAppStore.setState({ connections: [{ id: 'connection-a', type: 'redis', name: 'Fixture database' }] });
+    prepare('create dialog');
+    await formatDraft();
+
+    expect(mocks.error).toHaveBeenCalledWith('SQL formatting is unavailable for this connection.');
+    expect(editor()).toHaveValue(SQL);
+  });
+
+  it('asks for a SQL connection before formatting a disconnected draft', async () => {
+    useAppStore.setState({ activeConnectionId: null, lang: 'vi' });
+    prepare('create dialog');
+    await formatDraft();
+
+    expect(mocks.error).toHaveBeenCalledWith('Chọn kết nối SQL trước khi định dạng.');
+    expect(editor()).toHaveValue(SQL);
+  });
+
+  it('keeps newer typing when the formatter loads asynchronously', async () => {
+    prepare('create dialog');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Format draft' }));
+      fireEvent.change(editor(), { target: { value: NEWER_SQL } });
+      await vi.dynamicImportSettled();
+    });
+
+    expect(editor()).toHaveValue(NEWER_SQL);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(persistedSql()).toBe(NEWER_SQL);
+  });
+
+  it('does not apply a previous dialect after a connection changes', async () => {
+    prepare('create dialog');
+    fireEvent.change(editor(), { target: { value: 'select 42 as value' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Format draft' }));
+      useAppStore.setState({
+        connections: [{ id: 'new-connection', type: 'mssql', name: 'Other database' }],
+        activeConnectionId: 'new-connection',
+      });
+      await vi.dynamicImportSettled();
+    });
+
+    expect(editor()).toHaveValue('select 42 as value');
+    expect(mocks.error).not.toHaveBeenCalled();
   });
 });

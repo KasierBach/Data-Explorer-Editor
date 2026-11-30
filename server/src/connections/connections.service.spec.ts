@@ -79,6 +79,47 @@ describe('ConnectionsService security', () => {
     );
   });
 
+  it('returns SSH credential presence without returning the private key or passphrase', async () => {
+    prismaMock.connection.findFirst.mockResolvedValue({
+      id: 'conn-ssh',
+      sshHost: 'relay.example.com',
+      sshUsername: 'fixture',
+      sshPrivateKey: 'v1:fixture-key',
+      sshPassphrase: 'v1:fixture-passphrase',
+    });
+
+    const result = await service.findOne('conn-ssh', 'owner');
+
+    expect(result).toMatchObject({
+      hasSshPrivateKey: true,
+      hasSshPassphrase: true,
+    });
+    expect(result).not.toHaveProperty('sshPrivateKey');
+    expect(result).not.toHaveProperty('sshPassphrase');
+  });
+
+  it('refuses an SSH migration endpoint before a driver or tunnel can be opened', async () => {
+    prismaMock.connection.findFirst.mockResolvedValue({
+      id: 'conn-ssh',
+      userId: 'owner',
+      database: 'analytics',
+      type: 'postgres',
+      sshHost: 'relay.example.com',
+      sshUsername: 'fixture',
+      allowImportExport: true,
+    });
+
+    await expect(
+      service.getMigrationConnection('conn-ssh', 'owner', {
+        permission: Permission.READ,
+        database: 'analytics',
+        write: false,
+      }),
+    ).rejects.toThrow('Migration does not support SSH tunnel connections');
+    expect(strategyMock.createPool).not.toHaveBeenCalled();
+    expect(sshTunnelMock.openTunnel).not.toHaveBeenCalled();
+  });
+
   it('authorizes migration source and target intents with team restrictions', async () => {
     const connection = {
       id: 'conn-migration',
