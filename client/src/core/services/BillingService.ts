@@ -9,6 +9,11 @@ export interface CheckoutResponse {
     checkoutUrl: string;
 }
 
+export interface BillingCheckoutOption {
+    planCode: PaidPlanCode;
+    providers: PaymentProviderName[];
+}
+
 export interface BillingStatusResponse {
     payment: {
         id: string;
@@ -24,6 +29,10 @@ export interface BillingStatusResponse {
 }
 
 export const BillingService = {
+    getCheckoutOptions() {
+        return apiService.get<BillingCheckoutOption[]>('/billing/checkout-options');
+    },
+
     createCheckout(planCode: PaidPlanCode, provider: PaymentProviderName) {
         return apiService.post<CheckoutResponse>('/billing/checkout', { planCode, provider });
     },

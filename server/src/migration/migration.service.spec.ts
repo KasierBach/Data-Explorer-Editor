@@ -1197,12 +1197,28 @@ describe('Migration policy and effective endpoint lifecycle', () => {
     );
   });
 
-  it.each(['host', 'type'] as const)(
+  it('passes the saved TLS settings to both direct migration pools', async () => {
+    const f = setup();
+    f.records.source.tls = true;
+    f.records.target.tls = false;
+
+    await f.service.runMigrationPipeline('member', f.job.id, f.dto);
+
+    expect(f.source.createPool).toHaveBeenCalledWith(
+      expect.objectContaining({ tls: true }),
+    );
+    expect(f.target.createPool).toHaveBeenCalledWith(
+      expect.objectContaining({ tls: false }),
+    );
+  });
+
+  it.each(['host', 'type', 'tls'] as const)(
     'rejects queued %s changes before creating pools',
     async (field) => {
       const f = setup();
       await f.service.startMigration('member', f.dto);
-      f.records.target[field] = field === 'host' ? '127.0.0.2' : 'mysql';
+      const changes = { host: '127.0.0.2', type: 'mysql', tls: true };
+      f.records.target[field] = changes[field];
       // Keep policy permissive so endpoint identity, not a whitelist denial,
       // is what proves a changed connection cannot run the queued plan.
       f.records.target.allowedDatabases = ['allowed', 'public'];

@@ -75,6 +75,7 @@ interface VizSidebarProps {
     setCurveType: (v: CurveType) => void;
     curveTypes: readonly CurveType[];
     options: ToggleOption[];
+    exportAllowed: boolean;
     handleExportPNG: () => void;
     handleExportCSV: () => void;
     chartData?: RowData[];
@@ -87,7 +88,7 @@ export const VizSidebar: React.FC<VizSidebarProps> = ({
     sortColumn, setSortColumn, sortDir, setSortDir, customSql, setCustomSql, 
     isLoading, refetch, chartType, setChartType, xAxis, setXAxis, yAxis, setYAxis, 
     columns, numericColumns, title, setTitle, paletteIdx, setPaletteIdx, colorPalettes, 
-    chartTypes, curveType, setCurveType, curveTypes, options, handleExportPNG, 
+    chartTypes, curveType, setCurveType, curveTypes, options, exportAllowed, handleExportPNG,
     handleExportCSV, chartData
 }) => {
     const { isCompactMobileLayout } = useResponsiveLayoutMode();
@@ -375,11 +376,11 @@ export const VizSidebar: React.FC<VizSidebarProps> = ({
                             <div className="space-y-2 pt-4 border-t border-border/10">
                                 <label className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground/60">Export</label>
                                 <div className="grid grid-cols-2 gap-2">
-                                    <Button variant="outline" size="sm" onClick={handleExportPNG}
+                                    <Button variant="outline" size="sm" onClick={handleExportPNG} disabled={!exportAllowed}
                                         className="h-9 gap-2 rounded-xl text-[10px] font-bold border-border/20">
                                         <Maximize2 className="h-3.5 w-3.5" /> PNG
                                     </Button>
-                                    <Button variant="outline" size="sm" onClick={handleExportCSV}
+                                    <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!exportAllowed}
                                         className="h-9 gap-2 rounded-xl text-[10px] font-bold border-border/20">
                                         <FileText className="h-3.5 w-3.5" /> CSV
                                     </Button>

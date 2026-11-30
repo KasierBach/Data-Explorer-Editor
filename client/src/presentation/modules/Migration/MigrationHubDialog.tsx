@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowRightLeft, Loader2, CheckCircle2, XCircle, Database, ArrowRight, AlertTriangle, RefreshCw, GitCompareArrows } from 'lucide-react';
 import { Button } from '@/presentation/components/ui/button';
+import { canImportExportConnection } from '@/core/utils/connectionTransferPolicy';
 import { useAppStore } from '@/core/services/store';
 import { migrationService, type MigrationJob, type MigrationReviewSummary, type StartMigrationPayload } from '@/core/services/MigrationService';
 
@@ -46,6 +47,16 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
         if (sourceTable) setSrcTable(sourceTable);
     }, [sourceConnectionId, sourceSchema, sourceTable]);
 
+    const srcConn = connections.find(c => c.id === srcConnId);
+    const tgtConn = connections.find(c => c.id === tgtConnId);
+    const sshBlocked = Boolean(srcConn?.sshHost || tgtConn?.sshHost);
+    const sourceBlocked = !!srcConn && (!canImportExportConnection(srcConn) || srcConn.allowQueryExecution === false);
+    const targetBlocked = !!tgtConn && (
+        !canImportExportConnection(tgtConn) ||
+        tgtConn.allowSchemaChanges === false ||
+        tgtConn.allowQueryExecution === false
+    );
+
     useEffect(() => {
         if (!isOpen) {
             setReview(null);
@@ -65,7 +76,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
             normalizedSourceTable !== '' &&
             normalizedSourceTable === normalizedTargetTable;
 
-        if (!srcConnId || !normalizedSourceTable || !tgtConnId || !normalizedTargetTable || sameEndpoint) {
+        if (!srcConnId || !normalizedSourceTable || !tgtConnId || !normalizedTargetTable || sameEndpoint || sourceBlocked || targetBlocked || sshBlocked) {
             setReview(null);
             setReviewError(null);
             setIsReviewing(false);
@@ -105,7 +116,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
             cancelled = true;
             window.clearTimeout(timer);
         };
-    }, [isOpen, srcConnId, srcSchema, srcTable, tgtConnId, tgtSchema, tgtTable]);
+    }, [isOpen, srcConnId, srcSchema, srcTable, tgtConnId, tgtSchema, tgtTable, sourceBlocked, targetBlocked, sshBlocked]);
 
     const handleStart = useCallback(async () => {
         if (!srcConnId || !srcTable || !tgtConnId || !tgtTable) return;
@@ -144,8 +155,6 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
 
     if (!isOpen) return null;
 
-    const srcConn = connections.find(c => c.id === srcConnId);
-    const tgtConn = connections.find(c => c.id === tgtConnId);
     const isRunning = job?.status === 'running';
     const isCompleted = job?.status === 'completed';
     const isFailed = job?.status === 'failed';
@@ -158,14 +167,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
         normalizedSourceSchema === normalizedTargetSchema &&
         normalizedSourceTable !== '' &&
         normalizedSourceTable === normalizedTargetTable;
-    const sourceBlocked = !!srcConn && (srcConn.allowQueryExecution === false);
-    const targetBlocked = !!tgtConn && (
-        tgtConn.readOnly ||
-        tgtConn.allowImportExport === false ||
-        tgtConn.allowSchemaChanges === false ||
-        tgtConn.allowQueryExecution === false
-    );
-    const canStart = srcConnId && srcTable && tgtConnId && tgtTable && !isRunning && !isStarting && !sourceBlocked && !targetBlocked && !sameEndpoint && !isReviewing && review?.canProceed === true;
+    const canStart = srcConnId && srcTable && tgtConnId && tgtTable && !isRunning && !isStarting && !sourceBlocked && !targetBlocked && !sshBlocked && !sameEndpoint && !isReviewing && review?.canProceed === true;
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
@@ -277,10 +279,13 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                         </div>
                     )}
 
+                    {sshBlocked && (
+                        <p role="status" className="text-xs text-amber-500">Migration requires direct connections. SSH tunnel connections are unsupported.</p>
+                    )}
                     {(sourceBlocked || targetBlocked) && (
                         <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-400">
                             {sourceBlocked
-                                ? 'Source connection must allow query execution before transfer can start.'
+                                ? 'Source connection must allow query execution and import/export before transfer can start.'
                                 : 'Target connection must allow query execution, schema changes, and import/export to receive transferred data.'}
                         </div>
                     )}

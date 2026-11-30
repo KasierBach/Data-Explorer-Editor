@@ -45,7 +45,7 @@ export class PostgresStrategy implements IDatabaseStrategy {
       throw new Error('Host is required for Postgres connections.');
     }
 
-    const isLocalhost = isLocalDatabaseHost(host);
+    const useTls = connectionConfig.tls === true || !isLocalDatabaseHost(host);
 
     const stmtTimeout = connectionConfig.statementTimeout ?? 30000;
     const qryTimeout = connectionConfig.queryTimeout ?? 30000;
@@ -56,14 +56,14 @@ export class PostgresStrategy implements IDatabaseStrategy {
       user: connectionConfig.username ?? undefined,
       password: connectionConfig.password || undefined,
       database: databaseOverride || connectionConfig.database || undefined,
-      ssl: isLocalhost
-        ? false
-        : {
+      ssl: useTls
+        ? {
             rejectUnauthorized: !allowInsecureDatabaseTls(),
             ...(host.toLowerCase().endsWith(SUPABASE_POOLER_HOST_SUFFIX)
               ? { ca: SUPABASE_ROOT_2021_CA }
               : {}),
-          },
+          }
+        : false,
       max: 20,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,

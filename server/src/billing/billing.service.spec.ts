@@ -1,4 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { BillingService } from './billing.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type {
@@ -18,6 +21,7 @@ describe('BillingService', () => {
   ): PaymentProvider => ({
     name: 'momo',
     displayName: 'MoMo',
+    isCheckoutConfigured: jest.fn().mockReturnValue(true),
     createCheckout: jest.fn().mockResolvedValue(providerResult),
     verifyWebhook: jest.fn().mockResolvedValue(
       verifiedPayment ?? {
@@ -77,6 +81,39 @@ describe('BillingService', () => {
 
     return prisma as unknown as PrismaService;
   };
+
+  it('lists configured options by paid plan without returning provider details', () => {
+    const momo = createProvider();
+    const zaloPay: PaymentProvider = {
+      ...createProvider(),
+      name: 'zalopay',
+      isCheckoutConfigured: () => false,
+    };
+    const service = new BillingService(createPrisma(), [momo, zaloPay]);
+
+    expect(service.getCheckoutOptions()).toEqual([
+      { planCode: 'pro_monthly', providers: ['momo'] },
+      { planCode: 'pro_yearly', providers: ['momo'] },
+    ]);
+    expect(momo.createCheckout).not.toHaveBeenCalled();
+    expect(zaloPay.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unconfigured checkout before creating a payment', async () => {
+    const prisma = createPrisma();
+    const provider = createProvider();
+    jest.mocked(provider.isCheckoutConfigured).mockReturnValue(false);
+    const service = new BillingService(prisma, [provider]);
+
+    await expect(
+      service.createCheckout('user_1', {
+        planCode: 'pro_monthly',
+        provider: 'momo',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(prisma.payment.create).not.toHaveBeenCalled();
+    expect(provider.createCheckout).not.toHaveBeenCalled();
+  });
 
   it('creates checkout from the server-side plan catalog amount only', async () => {
     const prisma = createPrisma();

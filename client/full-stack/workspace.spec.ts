@@ -242,3 +242,20 @@ test('real typed row mutation and another user cannot read or write the private 
     await otherContext.close();
   }
 });
+
+test('real billing availability keeps checkout closed when the server has no configured payment provider', async ({ page }) => {
+  await login(page, emails[0]);
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Profile/ }).click();
+  const dialog = page.getByRole('dialog');
+  const availability = page.waitForResponse(response => response.url() === `${api}/billing/checkout-options`);
+  await dialog.getByRole('button', { name: 'Billing & Plan', exact: true }).click();
+  const response = await availability;
+  expect(response.status()).toBe(200);
+  expect((await response.json()).data).toEqual([
+    { planCode: 'pro_monthly', providers: [] },
+    { planCode: 'pro_yearly', providers: [] },
+  ]);
+  await expect(dialog.getByRole('status')).toHaveText('No payment methods are currently available for Pro plans.');
+  await expect(dialog.getByRole('button', { name: /monthly with|yearly with/i })).toHaveCount(0);
+});
