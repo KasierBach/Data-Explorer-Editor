@@ -21,9 +21,11 @@ export interface Connection {
     lastConnectedAt?: string;
     lastConnectionLatencyMs?: number | null;
     organizationId?: string | null;
-    sshHost?: string;
+    sshHost?: string | null;
     sshPort?: number;
-    sshUsername?: string;
+    sshUsername?: string | null;
+    hasSshPrivateKey?: boolean;
+    hasSshPassphrase?: boolean;
     sshPrivateKey?: string;
     sshPassphrase?: string;
     environment?: 'development' | 'staging' | 'production' | 'none';

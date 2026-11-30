@@ -1,6 +1,8 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { parseCsv } from '../src/core/utils/csv';
 
 const serverRequire = createRequire(new URL('../../server/package.json', import.meta.url));
 const { PrismaClient }: typeof import('../../server/node_modules/@prisma/client') = serverRequire('@prisma/client');
@@ -240,5 +242,60 @@ test('real typed row mutation and another user cannot read or write the private 
     expect((await database.query(`SELECT note FROM "${rowTable}" WHERE id = '001'`)).rows).toEqual([{ note: 'changed' }]);
   } finally {
     await otherContext.close();
+  }
+});
+
+test('real Query Results and DataGrid CSV exports keep numeric negatives distinct from signed text', async ({ page }) => {
+  const token = await login(page, emails[1]);
+  const csvConnection = `CSV fixture ${suffix}`;
+  const csvTable = `de09_csv_${suffix}`;
+  const created = await page.request.post(`${api}/connections`, {
+    headers: { Authorization: `Bearer ${token}`, 'x-requested-with': 'XMLHttpRequest' },
+    data: { name: csvConnection, type: 'postgres', host: '127.0.0.1', port: 15432,
+      username: 'e2e', password: 'e2e-local-only', database: 'data_explorer_e2e',
+      allowQueryExecution: true, allowImportExport: true },
+  });
+  expect(created.status()).toBe(201);
+
+  async function verifyCsv(download: Download) {
+    try {
+      const csv = await readFile(await download.path(), 'utf8');
+      expect(csv).toBe("amount,label\r\n-42,'-42");
+      await expect(parseCsv(new TextEncoder().encode(csv).buffer)).resolves.toEqual([
+        { amount: -42, label: "'-42" },
+      ]);
+    } finally {
+      await download.delete();
+    }
+  }
+
+  try {
+    await database.query(`CREATE TABLE "${csvTable}" (amount integer PRIMARY KEY, label text NOT NULL)`);
+    await database.query(`INSERT INTO "${csvTable}" (amount, label) VALUES ($1, $2)`, [-42, '-42']);
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Select Instance' })).toHaveText(csvConnection);
+    await page.getByRole('heading', { name: 'New Query', exact: true }).click();
+    await replaceSql(page, `SELECT amount, label FROM "${csvTable}"`);
+    await page.getByRole('button', { name: 'Execute', exact: true }).click();
+    const [resultCsv] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export current page', exact: true }).click(),
+    ]);
+    expect(resultCsv.suggestedFilename()).toMatch(/^query_result_\d+\.csv$/);
+    await verifyCsv(resultCsv);
+
+    await page.getByText(/^public$/i).first().click();
+    await page.getByText(/^Tables$/i).first().click();
+    await page.getByText(csvTable, { exact: true }).first().dblclick();
+    await expect(page.getByRole('row', { name: /-42/ }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const [gridCsv] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: 'CSV', exact: true }).click(),
+    ]);
+    expect(gridCsv.suggestedFilename()).toBe(`${csvTable}_export.csv`);
+    await verifyCsv(gridCsv);
+  } finally {
+    await database.query(`DROP TABLE IF EXISTS "${csvTable}"`);
   }
 });

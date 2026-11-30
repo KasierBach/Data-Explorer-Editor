@@ -36,6 +36,7 @@ interface ERDToolbarProps {
     showMinimap: boolean;
     setShowMinimap: (v: boolean) => void;
     handleAutoLayout: (direction?: 'TB' | 'LR') => void;
+    exportAllowed: boolean;
     handleExportPNG: () => void;
     handleExportSQL: () => void;
     performanceMode: boolean;
@@ -68,6 +69,7 @@ export const ERDToolbar: React.FC<ERDToolbarProps> = ({
     showMinimap,
     setShowMinimap,
     handleAutoLayout,
+    exportAllowed,
     handleExportPNG,
     handleExportSQL,
     performanceMode,
@@ -282,11 +284,11 @@ export const ERDToolbar: React.FC<ERDToolbarProps> = ({
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48 p-1.5 rounded-xl border-border/40 backdrop-blur-3xl bg-card/80">
-                                <DropdownMenuItem onClick={handleExportPNG} className="gap-2">
+                                <DropdownMenuItem onClick={handleExportPNG} disabled={!exportAllowed} className="gap-2">
                                     <Download className="w-3.5 h-3.5" />
                                     {t(lang, 'Tải PNG', 'Download PNG')}
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={handleExportSQL} className="gap-2">
+                                <DropdownMenuItem onClick={handleExportSQL} disabled={!exportAllowed} className="gap-2">
                                     <FileCode className="w-3.5 h-3.5" />
                                     {t(lang, 'Tải SQL', 'Download SQL')}
                                 </DropdownMenuItem>

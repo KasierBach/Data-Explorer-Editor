@@ -36,6 +36,8 @@ export class Connection {
   roleQueryModes?: unknown;
   sshHost?: string | null;
   sshPort?: number;
+  hasSshPrivateKey?: boolean;
+  hasSshPassphrase?: boolean;
   sshUsername?: string | null;
   sshPrivateKey?: string | null;
   sshPassphrase?: string | null;
