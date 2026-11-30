@@ -124,8 +124,8 @@ export function ArchitectureSection({ lang }: Props) {
                 <Callout type="info">
                     <p className="text-xs">
                         {t
-                            ? 'Cùng triển khai IDatabaseStrategy không có nghĩa mọi engine có đầy đủ SQL, transaction, schema edit hoặc cancellation. Redis đã có strategy và có thể chọn trong connection UI, nhưng NoSqlMainContent hiện từ chối connection không phải MongoDB; chưa có Redis workspace hoàn chỉnh. Xem '
-                            : 'Implementing IDatabaseStrategy does not mean every engine supports all SQL, transaction, schema editing, or cancellation operations. Redis has a strategy and is selectable in the connection UI, but NoSqlMainContent currently rejects non-MongoDB connections; there is no complete Redis workspace. See '}
+                            ? 'Khả năng SQL, transaction, schema edit và cancellation tùy từng IDatabaseStrategy. Redis hỗ trợ lưu và kiểm tra kết nối trong form, cùng đường đọc giới hạn qua API. Workspace NoSQL mở kết nối MongoDB và Atlas. Xem '
+                            : 'SQL, transactions, schema editing, and cancellation depend on the IDatabaseStrategy implementation. Redis supports connection setup and testing in the form, plus bounded API reads. The NoSQL workspace opens MongoDB and Atlas connections. See '}
                         <a className="text-primary hover:underline" href={publicPath(lang, '/docs/database-capabilities')}>{t ? 'ma trận capability database' : 'the database capability matrix'}</a>.
                     </p>
                 </Callout>

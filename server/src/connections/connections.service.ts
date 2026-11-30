@@ -13,6 +13,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DatabaseStrategyFactory } from '../database-strategies/strategy.factory';
 import { encryptAttribute, decryptAttribute } from '../utils/crypto.util';
 import { AuditService, AuditAction } from '../audit/audit.service';
+import { defaultConnectionTls } from '../common/utils/database-network.util';
+import {
+  buildSshTunnelConfig,
+  resolveSshFields,
+} from './ssh-connection-settings';
 import { SshTunnelService } from './ssh-tunnel.service';
 import { OrganizationsService } from '../organizations/services/organizations.service';
 import { ResourceType } from '../permissions/enums/resource-type.enum';
@@ -93,7 +98,11 @@ export class ConnectionsService implements OnModuleDestroy {
       sshPrivateKey?: string | null;
       sshPassphrase?: string | null;
     };
-    return safe;
+    return {
+      ...safe,
+      hasSshPrivateKey: Boolean(__),
+      hasSshPassphrase: Boolean(___),
+    };
   }
 
   private requiresExplicitHost(type: string) {
@@ -463,17 +472,22 @@ export class ConnectionsService implements OnModuleDestroy {
       name,
       password,
       organizationId,
+      sshHost,
+      sshPort,
+      sshUsername,
       sshPrivateKey,
       sshPassphrase,
       ...rest
     } = createConnectionDto;
     const encryptedPassword = password ? encryptAttribute(password) : undefined;
-    const encryptedSshPrivateKey = sshPrivateKey
-      ? encryptAttribute(sshPrivateKey)
-      : undefined;
-    const encryptedSshPassphrase = sshPassphrase
-      ? encryptAttribute(sshPassphrase)
-      : undefined;
+    const ssh = resolveSshFields({
+      sshHost,
+      sshPort,
+      sshUsername,
+      sshPrivateKey,
+      sshPassphrase,
+    });
+    if (ssh.sshHost) buildSshTunnelConfig({ ...rest, ...ssh });
     const teamOrganizationId = organizationId?.trim() || null;
     this.ensureHostConfigured(
       createConnectionDto.type,
@@ -501,10 +515,18 @@ export class ConnectionsService implements OnModuleDestroy {
       data: {
         ...rest,
         ...(hasHost ? { host: normalizedHost } : {}),
+        tls:
+          createConnectionDto.tls ??
+          (!ssh.sshHost && defaultConnectionTls(rest.type, normalizedHost)),
         name,
         password: encryptedPassword,
-        sshPrivateKey: encryptedSshPrivateKey,
-        sshPassphrase: encryptedSshPassphrase,
+        ...ssh,
+        sshPrivateKey: ssh.sshPrivateKey
+          ? encryptAttribute(ssh.sshPrivateKey)
+          : null,
+        sshPassphrase: ssh.sshPassphrase
+          ? encryptAttribute(ssh.sshPassphrase)
+          : null,
         userId,
         readOnly: createConnectionDto.readOnly ?? isTeamProduction,
         allowSchemaChanges: createConnectionDto.readOnly
@@ -563,6 +585,75 @@ export class ConnectionsService implements OnModuleDestroy {
     return safeConnection as unknown as Connection;
   }
 
+  private assertSavedPasswordTarget(
+    saved: {
+      type: string;
+      host?: string | null;
+      port?: number | null;
+      sshHost?: string | null;
+      sshPort?: number | null;
+      sshUsername?: string | null;
+      password?: string | null;
+    },
+    next: {
+      type: string;
+      host?: string | null;
+      port?: number | null;
+      sshHost?: string | null;
+      sshPort?: number | null;
+      sshUsername?: string | null;
+    },
+    suppliedPassword?: string | null,
+  ) {
+    if (!saved.password || suppliedPassword != null) return;
+    if (
+      saved.type !== next.type ||
+      this.normalizeHost(saved.host) !== this.normalizeHost(next.host) ||
+      (saved.port ?? null) !== (next.port ?? null) ||
+      (saved.sshHost ?? null) !== (next.sshHost ?? null) ||
+      (saved.sshHost &&
+        ((saved.sshPort ?? 22) !== (next.sshPort ?? 22) ||
+          saved.sshUsername !== next.sshUsername))
+    ) {
+      throw new BadRequestException(
+        'Enter the database password again after changing the connection endpoint.',
+      );
+    }
+  }
+
+  async testSaved(id: string, draft: CreateConnectionDto, userId: string) {
+    const connection = await this.findRawOne(id, userId, Permission.MANAGE);
+    const savedSsh = {
+      ...connection,
+      sshPrivateKey: connection.sshPrivateKey
+        ? decryptAttribute(connection.sshPrivateKey)
+        : null,
+      sshPassphrase: connection.sshPassphrase
+        ? decryptAttribute(connection.sshPassphrase)
+        : null,
+    };
+    const ssh = resolveSshFields(draft, savedSsh);
+    this.assertSavedPasswordTarget(
+      connection,
+      { ...draft, ...ssh },
+      draft.password,
+    );
+    return this.test({
+      ...draft,
+      ...ssh,
+      tls:
+        draft.tls ??
+        (draft.sshHost === null && connection.sshHost
+          ? defaultConnectionTls(draft.type, draft.host)
+          : connection.tls),
+      password:
+        draft.password ??
+        (connection.password
+          ? decryptAttribute(connection.password)
+          : undefined),
+    });
+  }
+
   async test(
     createConnectionDto: CreateConnectionDto,
   ): Promise<{ status: string; latencyMs: number; error: string | null }> {
@@ -577,27 +668,22 @@ export class ConnectionsService implements OnModuleDestroy {
 
     try {
       let testDto = { ...createConnectionDto };
-      if (createConnectionDto.sshHost && createConnectionDto.sshUsername) {
-        localSshKey = `test:${Date.now()}:${Math.random()}`;
-        const dbHost = this.normalizeHost(createConnectionDto.host);
-        if (!dbHost) {
-          throw new BadRequestException(
-            'Host is required for SSH tunnel connections.',
-          );
-        }
-        const localPort = await this.sshTunnelService.openTunnel(localSshKey, {
-          sshHost: createConnectionDto.sshHost,
-          sshPort: createConnectionDto.sshPort || 22,
-          sshUsername: createConnectionDto.sshUsername,
-          sshPrivateKey: createConnectionDto.sshPrivateKey,
-          sshPassphrase: createConnectionDto.sshPassphrase,
-          dbHost,
-          dbPort: createConnectionDto.port || 5432,
+      const ssh = resolveSshFields(createConnectionDto);
+      if (ssh.sshHost) {
+        const tunnelConfig = buildSshTunnelConfig({
+          ...createConnectionDto,
+          ...ssh,
         });
+        localSshKey = `test:${Date.now()}:${Math.random()}`;
+        const localPort = await this.sshTunnelService.openTunnel(
+          localSshKey,
+          tunnelConfig,
+        );
         testDto = {
           ...testDto,
           host: '127.0.0.1',
           port: localPort,
+          tls: false,
         };
       }
       pool = await strategy.createPool(testDto);
@@ -712,14 +798,14 @@ export class ConnectionsService implements OnModuleDestroy {
       );
     }
 
-    if (connection.allowImportExport === false) {
+    if (connection.allowImportExport === false || connection.readOnly) {
       throw new ForbiddenException(
         'Import/export is disabled for this connection.',
       );
     }
-    if (options.write && connection.readOnly) {
-      throw new ForbiddenException(
-        'This connection is read-only and cannot receive migrated data.',
+    if (connection.sshHost) {
+      throw new BadRequestException(
+        'Migration does not support SSH tunnel connections. Use a direct connection.',
       );
     }
 
@@ -784,29 +870,23 @@ export class ConnectionsService implements OnModuleDestroy {
       };
 
       if (tunnelKey) {
-        const dbHost = this.normalizeHost(connection.host);
-        if (!dbHost) {
-          throw new BadRequestException(
-            'Host is required for SSH tunnel connections.',
-          );
-        }
-
-        await this.upgradeLegacySshCredentials(connection, generation);
-        this.assertPoolAdmission(id, generation);
-        const localPort = await this.sshTunnelService.openTunnel(tunnelKey, {
-          sshHost: connection.sshHost,
-          sshPort: connection.sshPort || 22,
-          sshUsername: connection.sshUsername,
+        const tunnelConfig = buildSshTunnelConfig({
+          ...connection,
           sshPrivateKey: decryptedSshPrivateKey,
           sshPassphrase: decryptedSshPassphrase,
-          dbHost,
-          dbPort: connection.port || 5432,
         });
+        await this.upgradeLegacySshCredentials(connection, generation);
+        this.assertPoolAdmission(id, generation);
+        const localPort = await this.sshTunnelService.openTunnel(
+          tunnelKey,
+          tunnelConfig,
+        );
         this.assertOwnedPoolAdmission(id, generation, tunnelKey);
         connectionWithDecryptedPassword = {
           ...connectionWithDecryptedPassword,
           host: '127.0.0.1',
           port: localPort,
+          tls: false,
         };
       }
 
@@ -980,20 +1060,31 @@ export class ConnectionsService implements OnModuleDestroy {
       // commits; later healthy/legacy publications are refused by generation.
       await Promise.allSettled([...poolState.publications]);
 
-      const { password, sshPrivateKey, sshPassphrase, ...rest } =
-        updateConnectionDto;
+      const {
+        password,
+        sshHost,
+        sshPort,
+        sshUsername,
+        sshPrivateKey,
+        sshPassphrase,
+        ...rest
+      } = updateConnectionDto;
+      const ssh = resolveSshFields(
+        { sshHost, sshPort, sshUsername, sshPrivateKey, sshPassphrase },
+        connection,
+      );
       const encryptedPassword =
         password !== undefined && password !== null
           ? encryptAttribute(password)
           : undefined;
       const encryptedSshPrivateKey =
-        sshPrivateKey !== undefined && sshPrivateKey !== null
-          ? encryptAttribute(sshPrivateKey)
-          : undefined;
+        ssh.sshPrivateKey && ssh.sshPrivateKey !== connection.sshPrivateKey
+          ? encryptAttribute(ssh.sshPrivateKey)
+          : ssh.sshPrivateKey;
       const encryptedSshPassphrase =
-        sshPassphrase !== undefined && sshPassphrase !== null
-          ? encryptAttribute(sshPassphrase)
-          : undefined;
+        ssh.sshPassphrase && ssh.sshPassphrase !== connection.sshPassphrase
+          ? encryptAttribute(ssh.sshPassphrase)
+          : ssh.sshPassphrase;
       const hasOrganizationId = Object.prototype.hasOwnProperty.call(
         updateConnectionDto,
         'organizationId',
@@ -1008,6 +1099,27 @@ export class ConnectionsService implements OnModuleDestroy {
       const nextType = updateConnectionDto.type ?? connection.type;
       const nextHost = hasHost ? updateConnectionDto.host : connection.host;
       this.ensureHostConfigured(nextType, nextHost);
+      this.assertSavedPasswordTarget(
+        connection,
+        { ...connection, ...rest, ...ssh, type: nextType, host: nextHost },
+        password,
+      );
+      const transportChanged =
+        Boolean(ssh.sshHost) !== Boolean(connection.sshHost);
+      const nextTls =
+        rest.tls ??
+        (transportChanged
+          ? !ssh.sshHost && defaultConnectionTls(nextType, nextHost)
+          : connection.tls);
+      if (ssh.sshHost)
+        buildSshTunnelConfig({
+          ...connection,
+          ...rest,
+          ...ssh,
+          type: nextType,
+          host: nextHost,
+          tls: nextTls,
+        });
       if (
         hasOrganizationId &&
         nextOrganizationId &&
@@ -1029,12 +1141,23 @@ export class ConnectionsService implements OnModuleDestroy {
         ...(password !== undefined && password !== null
           ? { password: encryptedPassword }
           : {}),
-        ...(sshPrivateKey !== undefined && sshPrivateKey !== null
+        ...(sshHost !== undefined ? { sshHost: ssh.sshHost } : {}),
+        ...(sshPort !== undefined || sshHost === null
+          ? { sshPort: ssh.sshPort }
+          : {}),
+        ...(sshUsername !== undefined || sshHost === null
+          ? { sshUsername: ssh.sshUsername }
+          : {}),
+        ...(sshPrivateKey === null || sshPrivateKey?.trim() || sshHost === null
           ? { sshPrivateKey: encryptedSshPrivateKey }
           : {}),
-        ...(sshPassphrase !== undefined && sshPassphrase !== null
+        ...(sshPassphrase !== undefined ||
+        sshPrivateKey === null ||
+        sshPrivateKey?.trim() ||
+        sshHost === null
           ? { sshPassphrase: encryptedSshPassphrase }
           : {}),
+        ...(rest.tls !== undefined || transportChanged ? { tls: nextTls } : {}),
         readOnly,
         allowSchemaChanges: readOnly
           ? false

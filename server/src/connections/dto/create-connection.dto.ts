@@ -100,7 +100,9 @@ export class CreateConnectionDto {
   @IsOptional()
   database?: string;
 
-  @ApiPropertyOptional({ description: 'Use TLS for Redis connections' })
+  @ApiPropertyOptional({
+    description: 'Use database TLS where supported by the selected engine',
+  })
   @IsBoolean()
   @IsOptional()
   tls?: boolean;
@@ -142,7 +144,7 @@ export class CreateConnectionDto {
   @IsValidHost({
     message: 'SSH host address is not allowed for security reasons (SSRF).',
   })
-  sshHost?: string;
+  sshHost?: string | null;
 
   @ApiPropertyOptional({ example: 22, description: 'SSH port' })
   @IsInt()
@@ -152,17 +154,19 @@ export class CreateConnectionDto {
   @ApiPropertyOptional({ description: 'SSH username' })
   @IsString()
   @IsOptional()
-  sshUsername?: string;
+  sshUsername?: string | null;
 
   @ApiPropertyOptional({ description: 'SSH private key (encrypted at rest)' })
   @IsString()
   @IsOptional()
-  sshPrivateKey?: string;
+  sshPrivateKey?: string | null;
 
-  @ApiPropertyOptional({ description: 'SSH passphrase (encrypted at rest)' })
+  @ApiPropertyOptional({
+    description: 'SSH password or private-key passphrase (encrypted at rest)',
+  })
   @IsString()
   @IsOptional()
-  sshPassphrase?: string;
+  sshPassphrase?: string | null;
 
   @ApiPropertyOptional({
     enum: ['development', 'staging', 'production', 'none'],

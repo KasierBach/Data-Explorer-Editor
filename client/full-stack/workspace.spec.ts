@@ -172,7 +172,9 @@ test('real keyboard login, connection, query save and Profile round-trip', async
   const sql = 'SELECT 42 AS keyboard_value';
   await typeField(page, editor, sql);
   await page.keyboard.press('Control+Enter');
-  await expect(page.getByText('42', { exact: true })).toBeVisible();
+  const resultCell = page.locator('button[data-result-column="keyboard_value"][data-result-row="0"]');
+  await expect(resultCell).toBeVisible();
+  await expect(resultCell).toHaveText('42');
   await page.keyboard.press('Control+KeyS');
   const saveDialog = page.getByRole('dialog');
   await expect(saveDialog).toBeVisible();
@@ -241,4 +243,40 @@ test('real typed row mutation and another user cannot read or write the private 
   } finally {
     await otherContext.close();
   }
+});
+
+test('labels a real saved Redis connection before selection and clears an older NoSQL choice', async ({ page }) => {
+  const token = await login(page, emails[1]);
+  const redisName = `Redis workspace fixture ${suffix}`;
+  const response = await page.request.post(`${api}/connections`, {
+    headers: { Authorization: `Bearer ${token}`, 'x-requested-with': 'XMLHttpRequest' },
+    data: { name: redisName, type: 'redis', host: '127.0.0.1', port: 16379, database: '12', tls: false },
+  });
+  expect(response.status()).toBe(201);
+  const id = (await response.json()).data.id as string;
+  await page.evaluate(connectionId => {
+    const stored = JSON.parse(localStorage.getItem('data-explorer-storage') ?? '{"state":{}}');
+    stored.state.nosqlActiveConnectionId = connectionId;
+    localStorage.setItem('data-explorer-storage', JSON.stringify(stored));
+  }, id);
+  const redisRequests: string[] = [];
+  page.on('request', request => {
+    if (request.url().startsWith(api) && request.url().includes(id)) redisRequests.push(request.url());
+  });
+  await page.goto('/nosql-explorer');
+
+  const selector = page.getByRole('combobox', { name: 'Select Instance', exact: true });
+  await expect(selector).toHaveText('Select Instance');
+  await expect(page.getByText('No active connection', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create database', exact: true })).toBeDisabled();
+  await selector.click();
+  const redis = page.getByRole('option', { name: new RegExp(redisName) });
+  await expect(redis).toHaveAttribute('aria-disabled', 'true');
+  await expect(redis).toContainText('Redis workspace unavailable');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('data-explorer-storage') ?? '{"state":{}}');
+    return stored.state.nosqlActiveConnectionId;
+  })).toBeNull();
+  expect(redisRequests).toEqual([]);
 });

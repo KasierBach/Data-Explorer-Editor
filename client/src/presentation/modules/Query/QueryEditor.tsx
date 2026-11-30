@@ -11,6 +11,7 @@ import { SavedQueriesDialog } from './SavedQueriesDialog';
 import { QueryHistoryDialog } from './QueryHistoryDialog';
 import { ActiveQueriesPanel } from './ActiveQueriesPanel';
 import type { QueryResult } from '@/core/domain/entities';
+import { canImportExportConnection } from '@/core/utils/connectionTransferPolicy';
 import { QueryResults } from './QueryResults';
 import { useSchemaInfo } from '@/presentation/hooks/useSchemaInfo';
 import { useResponsiveLayoutMode } from '@/presentation/hooks/useResponsiveLayoutMode';
@@ -643,6 +644,7 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
                     >
                         <QueryResults
                             results={results || null}
+                            exportAllowed={scopeMatches && canImportExportConnection(activeConnection)}
                             isLoading={isLoading}
                             isFetching={isFetching}
                             error={(error as Error) || null}

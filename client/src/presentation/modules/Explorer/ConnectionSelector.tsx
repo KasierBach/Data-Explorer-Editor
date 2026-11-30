@@ -95,7 +95,7 @@ const getDbBranding = (type?: string) => {
     }
 };
 
-const NOSQL_TYPES = ['mongodb', 'mongodb+srv', 'redis'];
+const NOSQL_TYPES = ['mongodb', 'mongodb+srv'];
 const SQL_TYPES = ['postgres', 'cockroach', 'mysql', 'mariadb', 'mssql', 'clickhouse'];
 
 interface ConnectionSelectorProps {
@@ -121,10 +121,14 @@ export function ConnectionSelector({ filter }: ConnectionSelectorProps) {
 
     // Filter connections based on workspace type
     const visibleConnections = React.useMemo(() => {
-        if (!filter) return connections;
+        if (!filter) return connections.filter(c => c.type !== 'redis');
         const allowedTypes = filter === 'nosql' ? NOSQL_TYPES : SQL_TYPES;
         return connections.filter(c => allowedTypes.includes(c.type));
     }, [connections, filter]);
+    const listedConnections = filter === 'sql' ? visibleConnections : [
+        ...visibleConnections,
+        ...connections.filter(connection => connection.type === 'redis'),
+    ];
 
     // Auto-select first visible connection if current one isn't in the filtered list
     React.useEffect(() => {
@@ -133,8 +137,10 @@ export function ConnectionSelector({ filter }: ConnectionSelectorProps) {
             if (!currentIsVisible) {
                 setCurrentConnectionId(visibleConnections[0].id);
             }
+        } else if (connections.some(c => c.id === currentConnectionId && c.type === 'redis')) {
+            setCurrentConnectionId(null);
         }
-    }, [visibleConnections, currentConnectionId, setCurrentConnectionId]);
+    }, [connections, visibleConnections, currentConnectionId, setCurrentConnectionId]);
 
     const activeConn = visibleConnections.find(c => c.id === currentConnectionId);
     const activeBranding = getDbBranding(activeConn?.type);
@@ -151,6 +157,7 @@ export function ConnectionSelector({ filter }: ConnectionSelectorProps) {
     }, [activeConn?.lastHealthStatus, currentConnectionId, visibleConnections]);
 
     const handleConnectionChange = (connectionId: string) => {
+        if (!visibleConnections.some(connection => connection.id === connectionId)) return;
         manuallySelectedConnectionId.current = connectionId;
         setCurrentConnectionId(connectionId);
     };
@@ -186,10 +193,11 @@ export function ConnectionSelector({ filter }: ConnectionSelectorProps) {
     }, [activeConn?.lastHealthStatus, fallbackConnectionId, setCurrentConnectionId]);
 
     React.useEffect(() => {
-        if (!currentConnectionId || checkedConnectionIds.current.has(currentConnectionId)) return;
-        checkedConnectionIds.current.add(currentConnectionId);
-        void runHealthCheck(currentConnectionId);
-    }, [currentConnectionId, runHealthCheck]);
+        const connectionId = activeConn?.id;
+        if (!connectionId || checkedConnectionIds.current.has(connectionId)) return;
+        checkedConnectionIds.current.add(connectionId);
+        void runHealthCheck(connectionId);
+    }, [activeConn?.id, runHealthCheck]);
 
     const handleDelete = async (e: React.MouseEvent, id: string) => {
         e.preventDefault();
@@ -234,7 +242,7 @@ export function ConnectionSelector({ filter }: ConnectionSelectorProps) {
     return (
         <div className="px-0">
             <div className="space-y-2">
-                <Select value={currentConnectionId || ''} onValueChange={handleConnectionChange}>
+                <Select value={activeConn?.id ?? ''} onValueChange={handleConnectionChange}>
                     <SelectTrigger aria-label={text.selectInstance} className="w-full h-10 bg-muted/30 border-none ring-1 ring-border/50 hover:ring-blue-500/30 transition-all rounded-xl shadow-inner group">
                         <div className="flex items-center gap-2.5 truncate">
                             <div className={`w-6 h-6 rounded-lg ${activeBranding.bg} flex items-center justify-center shrink-0 ${activeBranding.bgHover} transition-colors ${activeBranding.color}`}>
@@ -254,13 +262,14 @@ export function ConnectionSelector({ filter }: ConnectionSelectorProps) {
                                         ? text.sqlInstances
                                         : text.availableInstances}
                             </SelectLabel>
-                            {visibleConnections.map((conn) => {
+                            {listedConnections.map((conn) => {
                                 const branding = getDbBranding(conn.type);
                                 const isAutoNamed = conn.name.includes('@');
+                                const workspaceUnavailable = conn.type === 'redis';
 
                                 return (
                                     <div key={conn.id} className="group relative flex items-center pr-2">
-                                        <SelectItem value={conn.id} textValue={conn.name} className="cursor-pointer focus:bg-blue-500/10 focus:text-blue-600 rounded-lg mx-1 flex-1 pr-28">
+                                        <SelectItem value={conn.id} disabled={workspaceUnavailable} textValue={conn.name} className="cursor-pointer focus:bg-blue-500/10 focus:text-blue-600 rounded-lg mx-1 flex-1 pr-28">
                                             <div className="flex items-center gap-2.5 text-left py-0.5 min-w-0">
                                                 <div className={`w-5 h-5 rounded-md ${branding.bg} flex items-center justify-center shrink-0 ${branding.color}`}>
                                                     {branding.icon}
@@ -275,6 +284,7 @@ export function ConnectionSelector({ filter }: ConnectionSelectorProps) {
                                                     <div className="flex items-center gap-2 opacity-60 flex-wrap">
 
                                                         <span className={`text-[9px] font-bold uppercase ${branding.color}`}>{branding.label}</span>
+                                                        {workspaceUnavailable && <span className="text-[10px]">{text.redisWorkspaceUnavailable}</span>}
                                                         {/* Only show host if it's not already in the name and not localhost */}
                                                         {!isAutoNamed && conn.host && conn.host !== 'localhost' && (
                                                             <>

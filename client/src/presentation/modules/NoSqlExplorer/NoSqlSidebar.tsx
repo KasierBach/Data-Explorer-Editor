@@ -26,6 +26,8 @@ export const NoSqlSidebar: React.FC = () => {
     const pageStates = useAppStore(state => state.pageStates);
     const setPageState = useAppStore(state => state.setPageState);
     const nosqlActiveConnectionId = useAppStore(state => state.nosqlActiveConnectionId);
+    const activeConnection = useAppStore(state => state.connections.find(c => c.id === nosqlActiveConnectionId));
+    const isNoSql = activeConnection?.type === 'mongodb' || activeConnection?.type === 'mongodb+srv';
     const pageId = React.useMemo(
         () => `nosql-sidebar-${nosqlActiveConnectionId || 'default'}`,
         [nosqlActiveConnectionId],
@@ -61,7 +63,7 @@ export const NoSqlSidebar: React.FC = () => {
 
     React.useEffect(() => {
         const query = searchTerm.trim();
-        if (query.length < 2 || !nosqlActiveConnectionId) {
+        if (query.length < 2 || !isNoSql || !nosqlActiveConnectionId) {
             setSearchResults([]);
             setIsSearching(false);
             return;
@@ -90,7 +92,7 @@ export const NoSqlSidebar: React.FC = () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [nosqlActiveConnectionId, searchTerm]);
+    }, [isNoSql, nosqlActiveConnectionId, searchTerm]);
 
     const runRefresh = React.useEffectEvent(async () => {
         const t = toast.loading(refreshLoadingLabel);
@@ -99,10 +101,10 @@ export const NoSqlSidebar: React.FC = () => {
     });
 
     const nosqlActiveDatabase = useAppStore(state => state.nosqlActiveDatabase);
-    const activeConnection = useAppStore(state => state.connections.find((c) => c.id === nosqlActiveConnectionId));
     const nosqlEffectiveDatabase = activeConnection?.database || nosqlActiveDatabase;
 
     React.useEffect(() => {
+        if (!isNoSql) return;
         const handleTreeAction = (e: CustomEvent<{ action: string, nodeId: string, nodeType: string }>) => {
             const { action, nodeId, nodeType } = e.detail;
             importedHandleTreeAction(action, nodeId, nodeType, {
@@ -115,15 +117,15 @@ export const NoSqlSidebar: React.FC = () => {
 
         window.addEventListener('tree-node-action', handleTreeAction as EventListener);
         return () => window.removeEventListener('tree-node-action', handleTreeAction as EventListener);
-    }, [nosqlActiveConnectionId]);
+    }, [isNoSql, nosqlActiveConnectionId]);
 
     React.useEffect(() => {
-        if (activeConnection) {
+        if (isNoSql && activeConnection) {
             connectionService.setActiveConnection(activeConnection).catch(console.error);
         }
-    }, [activeConnection]);
+    }, [activeConnection, isNoSql]);
 
-    const { data: rootNodes, isLoading } = useDatabaseHierarchy(null, nosqlActiveConnectionId);
+    const { data: rootNodes, isLoading } = useDatabaseHierarchy(null, nosqlActiveConnectionId, isNoSql);
 
     const filteredNodes = React.useMemo(() => {
         if (!rootNodes) return [];
@@ -136,7 +138,6 @@ export const NoSqlSidebar: React.FC = () => {
     const triggerRefresh = () => {
         void runRefresh();
     };
-    const isNoSql = activeConnection?.type === 'mongodb' || activeConnection?.type === 'mongodb+srv';
 
     return (
         <div className="h-full flex flex-col border-r bg-card/50 backdrop-blur-md overflow-hidden ring-1 ring-white/5">
@@ -154,7 +155,9 @@ export const NoSqlSidebar: React.FC = () => {
                         <Button
                             variant="ghost"
                             size="icon"
+                            aria-label={workspaceText.explorerSidebar.refresh}
                             className="h-7 w-7 rounded-lg hover:bg-green-500/20 hover:text-green-600"
+                            disabled={!isNoSql}
                             onClick={triggerRefresh}
                         >
                             <RefreshCw className="h-3.5 h-3.5" />
@@ -162,7 +165,9 @@ export const NoSqlSidebar: React.FC = () => {
                         <Button
                             variant="ghost"
                             size="icon"
+                            aria-label={workspaceText.explorerSidebar.createDatabase}
                             className="h-7 w-7 rounded-lg hover:bg-green-500/20 hover:text-green-600"
+                            disabled={!isNoSql}
                             onClick={() => setCreateDatabaseDialogOpen(true)}
                         >
                             <Plus className="h-3.5 w-3.5" />
@@ -178,6 +183,7 @@ export const NoSqlSidebar: React.FC = () => {
                         <Input
                             placeholder={text.searchPlaceholder}
                             className="h-9 text-xs pl-9 pr-8 bg-muted/40 border-none ring-1 ring-border/50 focus:ring-green-500/50 transition-all rounded-xl placeholder:text-muted-foreground/50"
+                            disabled={!isNoSql}
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
@@ -287,10 +293,10 @@ export const NoSqlSidebar: React.FC = () => {
 
             <div className="p-3 border-t bg-muted/20 flex items-center justify-between text-[9px] font-bold uppercase tracking-widest">
                 <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>{text.connected}</span>
+                    <div className={cn('w-1.5 h-1.5 rounded-full', isNoSql ? 'bg-emerald-500' : 'bg-muted-foreground/30')} />
+                    <span>{isNoSql ? text.connected : workspaceText.noSqlQuery.noActiveConnection}</span>
                 </div>
-                {nosqlEffectiveDatabase && (
+                {isNoSql && nosqlEffectiveDatabase && (
                     <div className="flex items-center gap-1 text-green-500/80">
                         <Database className="w-2.5 h-2.5" />
                         <span className="truncate max-w-[100px]">{nosqlEffectiveDatabase}</span>
