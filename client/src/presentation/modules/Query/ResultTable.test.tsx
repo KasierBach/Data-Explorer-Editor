@@ -224,7 +224,7 @@ describe('ResultTable export preservation', () => {
         });
         const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
         const rows = Array.from({ length: 1000 }, (_, index) => ({ id: index + 1, payload: index === 0 ? 'ordinary,"text"' : `row-${index + 1}` }));
-        render(<QueryResults results={{ columns: ['id', 'payload'], rows }} isLoading={false} error={null} executedQuery="SELECT * FROM fixture" dataUpdatedAt={0} activeTab="data" onTabChange={vi.fn()} pageIndex={0} pageSize={1000} totalCount={500_000} onPaginationChange={vi.fn()} />);
+        render(<QueryResults exportAllowed results={{ columns: ['id', 'payload'], rows }} isLoading={false} error={null} executedQuery="SELECT * FROM fixture" dataUpdatedAt={0} activeTab="data" onTabChange={vi.fn()} pageIndex={0} pageSize={1000} totalCount={500_000} onPaginationChange={vi.fn()} />);
         expect(screen.getByRole('region', { name: 'Query result' }).querySelectorAll('tbody tr:not([aria-hidden="true"])').length).toBeLessThan(50);
 
         await user.click(screen.getByTitle('Export current page'));

@@ -242,3 +242,39 @@ test('real typed row mutation and another user cannot read or write the private 
     await otherContext.close();
   }
 });
+
+test('real PostgreSQL schema tree opens a table using the keyboard', async ({ page }) => {
+  const token = await login(page, emails[1]);
+  const name = `Keyboard schema fixture ${suffix}`;
+  const connection = await page.request.post(`${api}/connections`, {
+    headers: { Authorization: `Bearer ${token}`, 'x-requested-with': 'XMLHttpRequest' },
+    data: { name, type: 'postgres', host: '127.0.0.1', port: 15432,
+      username: 'e2e', password: 'e2e-local-only', database: 'data_explorer_e2e', allowQueryExecution: true },
+  });
+  expect(connection.status()).toBe(201);
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Select Instance' })).toHaveText(name);
+  const tree = page.getByRole('tree', { name: 'Schema tree', exact: true });
+  const schema = tree.getByRole('treeitem', { name: 'public', exact: true });
+  await expect(schema).toHaveAttribute('tabindex', '0');
+  await tabTo(page, schema);
+  await page.keyboard.press('ArrowRight');
+  const tables = tree.getByRole('treeitem', { name: 'Tables', exact: true });
+  await expect(tables).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(tables).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  const targetTable = tree.getByRole('treeitem', { name: rowTable, exact: true });
+  await expect(targetTable).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  const count = await tables.getByRole('group').getByRole('treeitem').count();
+  for (let index = 0; index < count; index += 1) {
+    if (await targetTable.evaluate(element => element === document.activeElement)) break;
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(targetTable).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: `Close ${rowTable}`, exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /second/ }).first()).toBeVisible();
+  await expect(targetTable).toBeFocused();
+});

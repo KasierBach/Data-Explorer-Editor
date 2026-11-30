@@ -271,6 +271,7 @@ describe('ConnectionsService pool lifecycle races', () => {
   it('uses separate generation-owned tunnel keys and does not let obsolete cleanup close a replacement', async () => {
     connection.sshHost = 'ssh.example.com';
     connection.sshUsername = 'deploy';
+    connection.sshPassphrase = 'v1:synthetic-password';
     const oldPool = { id: 'old' };
     const newPool = { id: 'new' };
     const creating = deferred(oldPool);
@@ -302,6 +303,7 @@ describe('ConnectionsService pool lifecycle races', () => {
   it('detaches a closing pool before awaiting close and preserves a same-generation replacement', async () => {
     connection.sshHost = 'ssh.example.com';
     connection.sshUsername = 'deploy';
+    connection.sshPassphrase = 'v1:synthetic-password';
     const oldPool = { id: 'old' };
     const newPool = { id: 'new' };
     postgres.createPool

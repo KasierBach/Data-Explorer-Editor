@@ -36,12 +36,12 @@ export default defineConfig({
     {
       name: 'mobile-chrome',
       use: { ...devices['Pixel 7'] },
-      testMatch: /(?:mobile-workspace|public-pages)\.spec\.ts/,
+      testMatch: /(?:mobile-workspace|public-pages|schema-keyboard-de10)\.spec\.ts/,
     },
     {
       name: 'mobile-webkit',
       use: { ...devices['iPhone 13'] },
-      testMatch: /(?:mobile-workspace|public-pages)\.spec\.ts/,
+      testMatch: /(?:mobile-workspace|public-pages|schema-keyboard-de10)\.spec\.ts/,
     },
   ],
 });

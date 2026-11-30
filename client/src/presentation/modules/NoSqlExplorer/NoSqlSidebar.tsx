@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useDatabaseHierarchy } from '@/presentation/hooks/useDatabase';
-import { TreeNodeItem } from '../Explorer/TreeNodeItem';
+import { SchemaTree } from '../Explorer/SchemaTree';
 import { useAppStore } from '@/core/services/store';
 import { Button } from '@/presentation/components/ui/button';
 import { Plus, Search, RefreshCw, Filter, Leaf, Database, ChevronDown } from 'lucide-react';
@@ -275,9 +275,14 @@ export const NoSqlSidebar: React.FC = () => {
                                         </p>
                                     </div>
                                 )}
-                                {filteredNodes.map(node => (
-                                    <TreeNodeItem key={node.id} node={node} level={0} connectionId={nosqlActiveConnectionId} />
-                                ))}
+                                {filteredNodes.length > 0 && (
+                                    <SchemaTree
+                                        key={nosqlActiveConnectionId}
+                                        label={lang === 'vi' ? 'Cây cơ sở dữ liệu NoSQL' : 'NoSQL database tree'}
+                                        nodes={filteredNodes}
+                                        connectionId={nosqlActiveConnectionId}
+                                    />
+                                )}
                             </div>
                         </SidebarContextMenu>
                         )}

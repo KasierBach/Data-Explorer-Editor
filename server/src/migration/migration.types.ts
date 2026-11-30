@@ -23,10 +23,14 @@ export interface MigrationConnection {
   username?: string | null;
   password?: string;
   database?: string | null;
+  tls?: boolean;
 }
 
 export type MigrationEndpointSnapshot = Readonly<
-  Pick<MigrationConnection, 'id' | 'type' | 'host' | 'port' | 'database'>
+  Pick<
+    MigrationConnection,
+    'id' | 'type' | 'host' | 'port' | 'database' | 'tls'
+  >
 >;
 
 export interface MigrationEndpointSnapshots {

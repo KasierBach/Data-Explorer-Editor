@@ -1,5 +1,6 @@
 import { BSON, MongoClient, ObjectId } from 'mongodb';
 import { Injectable, Logger } from '@nestjs/common';
+import { isLocalDatabaseHost } from '../common/utils/database-network.util';
 import {
   IDatabaseStrategy,
   QueryResult,
@@ -162,17 +163,23 @@ export class MongoDbStrategy implements IDatabaseStrategy {
 
       // Build query params
       const params: string[] = [];
-      if (connectionConfig.ssl) params.push('tls=true');
+      const useTls =
+        connectionConfig.tls ??
+        connectionConfig.ssl ??
+        !isLocalDatabaseHost(host);
+      if (useTls) params.push('tls=true');
       if (protocol === 'mongodb+srv') {
         params.push('retryWrites=true', 'w=majority');
       }
       const queryString = params.length > 0 ? `?${params.join('&')}` : '';
 
-      const dbName = db ? `/${db}` : '/';
+      const dbName = db ? `/${encodeURIComponent(db)}` : '/';
+      const urlHost =
+        host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
       uri =
         protocol === 'mongodb+srv'
-          ? `${protocol}://${auth}${host}${dbName}${queryString}`
-          : `${protocol}://${auth}${host}:${port}${dbName}${queryString}`;
+          ? `${protocol}://${auth}${urlHost}${dbName}${queryString}`
+          : `${protocol}://${auth}${urlHost}:${port}${dbName}${queryString}`;
     } else if (databaseOverride) {
       const parsedUri = new URL(uri);
       parsedUri.pathname = `/${encodeURIComponent(databaseOverride)}`;

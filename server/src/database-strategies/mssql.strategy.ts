@@ -42,8 +42,10 @@ export class MssqlStrategy implements IDatabaseStrategy {
 
     // Migration override: connectionConfig.statementTimeout/queryTimeout will be 0
     const reqTimeout = connectionConfig.statementTimeout ?? 30000;
-    const allowInsecureTls =
-      isLocalDatabaseHost(host) || allowInsecureDatabaseTls();
+    const insecureOverride = allowInsecureDatabaseTls();
+    const encrypt =
+      connectionConfig.tls === true ||
+      (!isLocalDatabaseHost(host) && !insecureOverride);
 
     const config: mssql.config = {
       server: host,
@@ -53,8 +55,8 @@ export class MssqlStrategy implements IDatabaseStrategy {
       database: databaseOverride || connectionConfig.database,
       requestTimeout: reqTimeout, // Overridable timeout
       options: {
-        encrypt: !allowInsecureTls,
-        trustServerCertificate: allowInsecureTls,
+        encrypt,
+        trustServerCertificate: !encrypt || insecureOverride,
       },
       pool: {
         max: 20,
