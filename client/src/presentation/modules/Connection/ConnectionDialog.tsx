@@ -14,11 +14,12 @@ import {
 import { SiPostgresql, SiMysql, SiMariadb, SiMongodb, SiClickhouse, SiSqlite, SiRedis } from 'react-icons/si';
 import { DiMsqlServer } from 'react-icons/di';
 
-import { ConnectionService } from '@/core/services/ConnectionService';
+import { isLoopbackDatabaseHost, parseDatabaseUri } from '@/core/utils/databaseUri';
+import { ConnectionService, type CreateConnectionPayload } from '@/core/services/ConnectionService';
 import { OrganizationService, type OrganizationEntity } from '@/core/services/OrganizationService';
 
 type EditableConnectionType = Exclude<Connection['type'], 'mock'>;
-type ConnectionPayload = Omit<Connection, 'id'>;
+type ConnectionPayload = CreateConnectionPayload;
 
 const getErrorMessage = (error: unknown, fallback: string) => (
     error instanceof Error ? error.message : fallback
@@ -37,7 +38,8 @@ export const ConnectionDialog: React.FC = () => {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [database, setDatabase] = useState('');
-    const [tls, setTls] = useState(false);
+    const [tls, setTls] = useState<boolean>();
+    const [uriPending, setUriPending] = useState(false);
     const [showAllDatabases] = useState(false);
     const [readOnly, setReadOnly] = useState(false);
     const [allowSchemaChanges, setAllowSchemaChanges] = useState(true);
@@ -58,6 +60,8 @@ export const ConnectionDialog: React.FC = () => {
     const [sshPrivateKey, setSshPrivateKey] = useState('');
     const [sshPassphrase, setSshPassphrase] = useState('');
     const [showSshPassphrase, setShowSshPassphrase] = useState(false);
+    const [clearSshPassphrase, setClearSshPassphrase] = useState(false);
+    const editingConnection = connections.find(connection => connection.id === editingConnectionId);
 
     const [environment, setEnvironment] = useState<'development' | 'staging' | 'production' | 'none'>('none');
 
@@ -80,12 +84,13 @@ export const ConnectionDialog: React.FC = () => {
                 setPassword('');
                 setShowPassword(false);
                 setDatabase(editingConn.database || '');
-                setTls(Boolean(editingConn.tls));
+                setTls(editingConn.tls);
                 setReadOnly(Boolean(editingConn.readOnly));
                 setAllowSchemaChanges(editingConn.allowSchemaChanges ?? true);
                 setAllowImportExport(editingConn.allowImportExport ?? true);
                 setAllowQueryExecution(editingConn.allowQueryExecution ?? true);
                 setConnectionString('');
+                setUriPending(false);
                 setError(null);
                 setTestResult(null);
                 setIsSaving(false);
@@ -97,10 +102,11 @@ export const ConnectionDialog: React.FC = () => {
                 setSshHost(editingConn.sshHost || '');
                 setSshPort(editingConn.sshPort ? String(editingConn.sshPort) : '22');
                 setSshUsername(editingConn.sshUsername || '');
-                setSshAuthType(editingConn.sshPrivateKey ? 'key' : 'password');
-                setSshPrivateKey(editingConn.sshPrivateKey || '');
-                setSshPassphrase(editingConn.sshPassphrase || '');
+                setSshAuthType(editingConn.hasSshPrivateKey ? 'key' : 'password');
+                setSshPrivateKey('');
+                setSshPassphrase('');
                 setShowSshPassphrase(false);
+            setClearSshPassphrase(false);
             } else {
                 setType('postgres');
                 setName('');
@@ -110,12 +116,13 @@ export const ConnectionDialog: React.FC = () => {
                 setPassword('');
                 setShowPassword(false);
                 setDatabase('');
-                setTls(false);
+                setTls(undefined);
                 setReadOnly(false);
                 setAllowSchemaChanges(true);
                 setAllowImportExport(true);
                 setAllowQueryExecution(true);
                 setConnectionString('');
+                setUriPending(false);
                 setError(null);
                 setTestResult(null);
                 setIsSaving(false);
@@ -129,6 +136,7 @@ export const ConnectionDialog: React.FC = () => {
                 setSshPrivateKey('');
                 setSshPassphrase('');
                 setShowSshPassphrase(false);
+            setClearSshPassphrase(false);
                 setOrganizationId('none');
             }
 
@@ -150,91 +158,34 @@ export const ConnectionDialog: React.FC = () => {
     const isMongoType = type === 'mongodb' || type === 'mongodb+srv';
     const isFileType = type === 'sqlite';
 
+    const requiresRemoteTls = !useSshTunnel && ['postgres', 'cockroach', 'mssql', 'clickhouse'].includes(type) &&
+        !isLoopbackDatabaseHost(host);
+    const tlsEnabled = requiresRemoteTls || (tls ?? (!useSshTunnel && !isLoopbackDatabaseHost(host)));
+    const uriHelp = t
+        ? 'Dùng URI một host với tùy chọn TLS hỗ trợ. Xem tài liệu Kết nối để biết các tùy chọn, hoặc dùng Form Chuẩn.'
+        : 'Use a single-host URI with supported TLS options. See the Connections guide for supported options, or use Standard Form.';
+
     const parseConnectionString = (rawInput?: string) => {
         try {
-            const raw = (rawInput ?? connectionString).trim();
-            if (!raw) return;
-
-            // Detect MongoDB URI before URL parsing (mongodb+srv uses non-standard protocol)
-            if (raw.startsWith('mongodb+srv://')) {
-                setType('mongodb+srv');
-                const url = new URL(raw.replace('mongodb+srv://', 'http://'));
-                if (url.hostname) setHost(url.hostname);
-                setPort(''); // SRV doesn't use port
-                if (url.username) setUsername(decodeURIComponent(url.username));
-                if (url.password) setPassword(decodeURIComponent(url.password));
-                if (url.pathname && url.pathname.length > 1) setDatabase(decodeURIComponent(url.pathname.substring(1)));
-                if (!name) setName(`MongoDB Atlas @ ${url.hostname}`);
-                setError(null);
-                return;
-            }
-            if (raw.startsWith('mongodb://')) {
-                setType('mongodb');
-                const url = new URL(raw.replace('mongodb://', 'http://'));
-                if (url.hostname) setHost(url.hostname);
-                setPort(url.port || '27017');
-                if (url.username) setUsername(decodeURIComponent(url.username));
-                if (url.password) setPassword(decodeURIComponent(url.password));
-                if (url.pathname && url.pathname.length > 1) setDatabase(decodeURIComponent(url.pathname.substring(1)));
-                if (!name) setName(`MongoDB @ ${url.hostname}`);
-                setError(null);
-                return;
-            }
-
-            const url = new URL(raw);
-
-            let parsedType: 'postgres' | 'cockroach' | 'mysql' | 'mariadb' | 'mssql' | 'clickhouse' | 'redis' = 'postgres';
-            if (url.protocol.includes('cockroach')) {
-                parsedType = 'cockroach';
-                setType('cockroach');
-            } else if (url.protocol.includes('postgres')) {
-                parsedType = 'postgres';
-                setType('postgres');
-            } else if (url.protocol.includes('mariadb')) {
-                parsedType = 'mariadb';
-                setType('mariadb');
-            } else if (url.protocol.includes('mysql')) {
-                parsedType = 'mysql';
-                setType('mysql');
-            } else if (url.protocol.includes('mssql') || url.protocol.includes('sqlserver')) {
-                parsedType = 'mssql';
-                setType('mssql');
-            } else if (url.protocol.includes('clickhouse')) {
-                parsedType = 'clickhouse';
-                setType('clickhouse');
-            } else if (url.protocol.includes('redis')) {
-                parsedType = 'redis';
-                setType('redis');
-                setTls(url.protocol === 'rediss:');
-            }
-
-            if (url.hostname) setHost(url.hostname);
-            if (url.port) {
-                setPort(url.port);
-            } else {
-                if (parsedType === 'postgres') setPort('5432');
-                if (parsedType === 'cockroach') setPort('26257');
-                if (parsedType === 'mysql') setPort('3306');
-                if (parsedType === 'mariadb') setPort('3306');
-                if (parsedType === 'mssql') setPort('1433');
-                if (parsedType === 'clickhouse') setPort('8123');
-                if (parsedType === 'redis') setPort('6379');
-            }
-
-            if (url.username) setUsername(decodeURIComponent(url.username));
-            if (url.password) setPassword(decodeURIComponent(url.password));
-            if (url.pathname && url.pathname.length > 1) {
-                const cleanDb = decodeURIComponent(url.pathname.substring(1)).split('?')[0];
-                setDatabase(cleanDb);
-            }
-            if (!name) setName(`${parsedType} @ ${url.hostname}`);
+            const parsed = parseDatabaseUri(rawInput ?? connectionString);
+            setType(parsed.type);
+            setHost(parsed.host);
+            setPort(parsed.port);
+            setUsername(parsed.username);
+            setPassword(parsed.password);
+            setDatabase(parsed.database);
+            setTls(parsed.tls);
+            if (!name) setName(`${parsed.type} @ ${parsed.host}`);
+            setUriPending(false);
             setError(null);
         } catch {
-            setError(t ? "Sai định dạng Connection String. VD: postgresql://user:pass@localhost:5432/mydb" : "Invalid Connection String format. Example: postgresql://user:pass@localhost:5432/mydb");
+            setUriPending(true);
+            setError(uriHelp);
         }
     };
 
     const validateForm = (): string | null => {
+        if (uriPending) return uriHelp;
         if (!isFileType && !host.trim()) {
             return t ? 'Vui lòng nhập Host của database' : 'Database Host is required';
         }
@@ -248,11 +199,21 @@ export const ConnectionDialog: React.FC = () => {
             }
         }
         if (useSshTunnel) {
+            if (tlsEnabled || type === 'mongodb+srv') return t
+                ? 'TLS của database và SRV cần kết nối trực tiếp. Hãy tắt TLS hoặc tắt SSH Tunnel.'
+                : 'Database TLS and SRV require a direct connection. Disable database TLS or turn off SSH Tunnel.';
             if (!sshHost.trim()) {
                 return t ? 'Vui lòng nhập SSH Host' : 'SSH Host is required when SSH Tunnel is enabled';
             }
             if (!sshUsername.trim()) {
                 return t ? 'Vui lòng nhập SSH Username' : 'SSH Username is required when SSH Tunnel is enabled';
+            }
+            if (sshAuthType === 'key' && !sshPrivateKey.trim() && !editingConnection?.hasSshPrivateKey) {
+                return t ? 'Vui lòng nhập SSH private key' : 'SSH private key is required';
+            }
+            if (sshAuthType === 'password' && !sshPassphrase &&
+                (!editingConnection?.hasSshPassphrase || editingConnection.hasSshPrivateKey)) {
+                return t ? 'Vui lòng nhập mật khẩu SSH' : 'SSH password is required';
             }
             if (sshPort.trim()) {
                 const parsedSshPort = parseInt(sshPort, 10);
@@ -271,10 +232,7 @@ export const ConnectionDialog: React.FC = () => {
             ...(!isFileType && host.trim() ? { host: host.trim() } : {}),
             ...(!isFileType && username.trim() ? { username: username.trim() } : {}),
             ...(password ? { password } : (isEditing ? {} : { password: '' })),
-            tls:
-                type === 'redis' || type === 'mysql' || type === 'mariadb'
-                    ? tls
-                    : undefined,
+            tls: isFileType || type === 'mongodb+srv' ? undefined : (useSshTunnel ? false : tls),
             showAllDatabases,
             readOnly,
             allowSchemaChanges: readOnly ? false : allowSchemaChanges,
@@ -286,13 +244,9 @@ export const ConnectionDialog: React.FC = () => {
                 sshHost: sshHost.trim(),
                 sshPort: parseInt(sshPort, 10) || 22,
                 sshUsername: sshUsername.trim(),
-                ...(sshAuthType === 'key' ? {
-                    sshPrivateKey: sshPrivateKey.trim(),
-                    sshPassphrase: sshPassphrase || undefined,
-                } : {
-                    sshPassphrase: sshPassphrase || undefined,
-                }),
-            } : {}),
+                sshPrivateKey: sshAuthType === 'key' ? sshPrivateKey.trim() || undefined : null,
+                sshPassphrase: sshPassphrase || (clearSshPassphrase ? null : undefined),
+            } : (editingConnection?.sshHost ? { sshHost: null } : {})),
         };
 
         const parsedPort = parseInt(port, 10);
@@ -313,7 +267,9 @@ export const ConnectionDialog: React.FC = () => {
         setError(null);
         try {
             const data = getConnectionData();
-            const result = await ConnectionService.testConnection(data);
+            const result = editingConnectionId
+                ? await ConnectionService.testConnection(data, editingConnectionId)
+                : await ConnectionService.testConnection(data);
             setTestResult({
                 status: result.status,
                 latency: result.latencyMs,
@@ -343,44 +299,15 @@ export const ConnectionDialog: React.FC = () => {
 
         try {
             if (isEditing && editingConnectionId) {
-                await ConnectionService.updateConnection(editingConnectionId, connectionData);
+                const saved = await ConnectionService.updateConnection(editingConnectionId, connectionData);
                 updateConnection(editingConnectionId, {
-                    ...connectionData,
-                    organizationId: connectionData.organizationId ?? null,
-                    environment,
+                    ...saved, password: undefined, sshPrivateKey: undefined, sshPassphrase: undefined,
                 });
-                closeConnectionDialog();
             } else {
-                const savedConnection = await ConnectionService.createConnection(connectionData);
-
-                const newConnection: Connection = {
-                    id: savedConnection.id,
-                    name: savedConnection.name,
-                    type: savedConnection.type,
-                    host: savedConnection.host,
-                    port: savedConnection.port,
-                    username: savedConnection.username,
-                    password: savedConnection.password,
-                    database: savedConnection.database,
-                    tls: savedConnection.tls,
-                    showAllDatabases: savedConnection.showAllDatabases,
-                    readOnly: savedConnection.readOnly,
-                    allowSchemaChanges: savedConnection.allowSchemaChanges,
-                    allowImportExport: savedConnection.allowImportExport,
-                    allowQueryExecution: savedConnection.allowQueryExecution,
-                    lastHealthCheckAt: savedConnection.lastHealthCheckAt,
-                    lastHealthStatus: savedConnection.lastHealthStatus,
-                    lastHealthError: savedConnection.lastHealthError,
-                    lastConnectedAt: savedConnection.lastConnectedAt,
-                    lastConnectionLatencyMs: savedConnection.lastConnectionLatencyMs,
-                    sshHost: savedConnection.sshHost,
-                    sshPort: savedConnection.sshPort,
-                    sshUsername: savedConnection.sshUsername,
-                    environment: savedConnection.environment || environment,
-                };
-                addConnection(newConnection);
-                closeConnectionDialog();
+                const saved = await ConnectionService.createConnection(connectionData);
+                addConnection(saved);
             }
+            closeConnectionDialog();
             setName('');
             setPassword('');
             setError(null);
@@ -424,7 +351,12 @@ export const ConnectionDialog: React.FC = () => {
                     {/* Scrollable Body */}
                     <div className="flex-1 overflow-y-auto px-6 py-4">
 
-                        <Tabs defaultValue="form" className="w-full">
+                        <Tabs defaultValue="form" className="w-full" onValueChange={(value) => {
+                            if (value === 'form' && uriPending) {
+                                setUriPending(false);
+                                setError(null);
+                            }
+                        }}>
                             <TabsList className="grid w-full grid-cols-2 mb-4 h-9">
                                 <TabsTrigger value="form" className="text-xs">{t ? 'Form Chuẩn' : 'Standard Form'}</TabsTrigger>
                                 <TabsTrigger value="string" className="text-xs">{t ? 'Chuỗi kết nối (URI)' : 'Connection String (URI)'}</TabsTrigger>
@@ -441,10 +373,14 @@ export const ConnectionDialog: React.FC = () => {
                                         className="w-full h-24 rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring font-mono whitespace-pre-wrap"
                                         placeholder={isMongoType ? "mongodb+srv://user:pass@cluster0.abc.mongodb.net/mydb" : isFileType ? "/path/to/database.sqlite" : "postgresql://user:password@localhost:5432/mydatabase"}
                                         value={connectionString}
-                                        onChange={(e) => setConnectionString(e.target.value)}
+                                        onChange={(e) => {
+                                            setConnectionString(e.target.value);
+                                            setUriPending(true);
+                                        }}
                                         onPaste={(e) => {
                                             const pasted = e.clipboardData.getData('text');
                                             if (pasted && pasted.trim()) {
+                                                e.preventDefault();
                                                 setConnectionString(pasted);
                                                 parseConnectionString(pasted);
                                             }
@@ -503,15 +439,16 @@ export const ConnectionDialog: React.FC = () => {
                                                     onClick={() => {
                                                         const nextType = engine.value as EditableConnectionType;
                                                         setType(nextType);
+                                                        setTls(undefined);
                                                         if (nextType === 'postgres') { setPort('5432'); setUsername('postgres'); setHost('localhost'); }
                                                         else if (nextType === 'cockroach') { setPort('26257'); setUsername('root'); setHost('localhost'); }
-                                                        else if (nextType === 'mysql') { setPort('3306'); setUsername('root'); setHost('localhost'); setTls(true); }
-                                                        else if (nextType === 'mariadb') { setPort('3306'); setUsername('root'); setHost('localhost'); setTls(true); }
+                                                        else if (nextType === 'mysql') { setPort('3306'); setUsername('root'); setHost('localhost'); }
+                                                        else if (nextType === 'mariadb') { setPort('3306'); setUsername('root'); setHost('localhost'); }
                                                         else if (nextType === 'mssql') { setPort('1433'); setUsername('sa'); setHost('localhost'); }
                                                         else if (nextType === 'mongodb') { setPort('27017'); setUsername(''); setHost('localhost'); }
                                                         else if (nextType === 'mongodb+srv') { setPort(''); setUsername(''); setHost(''); }
                                                         else if (nextType === 'sqlite') { setPort(''); setUsername(''); setHost(''); setDatabase(''); }
-                                                        else if (nextType === 'clickhouse') { setPort('8123'); setUsername('default'); setHost('localhost'); }
+                                                        else if (nextType === 'clickhouse') { setPort(''); setUsername('default'); setHost('localhost'); }
                                                         else if (nextType === 'redis') { setPort('6379'); setUsername(''); setHost('localhost'); }
                                                     }}
                                                     className={`flex flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-3 transition-all text-center ${isActive
@@ -522,6 +459,9 @@ export const ConnectionDialog: React.FC = () => {
                                                 >
                                                     {engine.icon}
                                                     <span className="text-[10px] font-medium leading-tight">{engine.label}</span>
+                                                    {engine.value === 'sqlite' && (
+                                                        <span className="text-[10px] leading-tight">{t ? 'Chưa có workspace' : 'Workspace unavailable'}</span>
+                                                    )}
                                                 </button>
                                             );
                                         })}
@@ -584,7 +524,7 @@ export const ConnectionDialog: React.FC = () => {
                                             {type !== 'mongodb+srv' && (
                                                 <div className="col-span-1 space-y-1">
                                                     <Label htmlFor="connection-port" className="text-[10px] text-muted-foreground">Port</Label>
-                                                    <Input id="connection-port" value={port} onChange={e => { setPort(e.target.value); setError(null); }} className="h-9 font-mono text-xs" />
+                                                    <Input id="connection-port" value={port} onChange={e => { setPort(e.target.value); setError(null); }} placeholder={type === 'clickhouse' ? (tlsEnabled ? '8443' : '8123') : undefined} className="h-9 font-mono text-xs" />
                                                 </div>
                                             )}
                                         </div>
@@ -599,10 +539,21 @@ export const ConnectionDialog: React.FC = () => {
 
                                 {isFileType && (
                                     <div className="space-y-2.5">
-                                        <div className="flex items-center gap-1.5 text-xs font-medium"><Database className="w-3.5 h-3.5 text-muted-foreground" /> {t ? 'Đường dẫn file' : 'File Path'}</div>
+                                        <div className="flex items-center gap-1.5 text-xs font-medium"><Database className="w-3.5 h-3.5 text-muted-foreground" /> {t ? 'File SQLite trên server' : 'Server-side SQLite file'}</div>
                                         <div className="space-y-1">
-                                            <Label htmlFor="connection-database" className="text-[10px] text-muted-foreground">{t ? 'Đường dẫn SQLite' : 'SQLite File Path'}</Label>
-                                            <Input id="connection-database" value={database} onChange={e => { setDatabase(e.target.value); setError(null); }} placeholder="/path/to/database.sqlite or :memory:" className="h-9 font-mono text-xs" />
+                                            <Label htmlFor="connection-database" className="text-[10px] text-muted-foreground">{t ? 'Đường dẫn SQLite trên server' : 'Server SQLite File Path'}</Label>
+                                            <Input id="connection-database" aria-describedby="sqlite-connection-help" value={database} onChange={e => { setDatabase(e.target.value); setError(null); }} placeholder="/path/to/database.sqlite" className="h-9 font-mono text-xs" />
+                                            <div id="sqlite-connection-help" className="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-2.5 text-xs text-muted-foreground">
+                                                <p>{t
+                                                    ? 'Bạn có thể kiểm tra và lưu cấu hình SQLite. Workspace SQL hiện chưa mở được kết nối SQLite.'
+                                                    : 'You can test and save the SQLite configuration. The SQL workspace cannot open SQLite connections yet.'}</p>
+                                                <p>{t
+                                                    ? 'Chỉ dùng đường dẫn tuyệt đối do quản trị viên server cấp. Trình duyệt không tải file lên. Nếu sai tên file, bước Test có thể tạo một file trống.'
+                                                    : 'Use an absolute path approved by the server administrator. The browser does not upload files. A mistyped path can create an empty file during Test.'}</p>
+                                                <p>{t
+                                                    ? ':memory: chỉ tồn tại trong lần mở hiện tại. Test đóng database đó, và dữ liệu trong bộ nhớ sẽ mất khi kết nối đóng hoặc server khởi động lại.'
+                                                    : ':memory: lasts only while its database handle is open. Test closes that handle. In-memory data is lost when the pool closes or the server restarts.'}</p>
+                                            </div>
                                         </div>
                                     </div>
                                 )}
@@ -647,25 +598,24 @@ export const ConnectionDialog: React.FC = () => {
                                                 <Input id="connection-database" value={database} onChange={e => { setDatabase(e.target.value); setError(null); }} placeholder="mydatabase" className="h-9 font-mono text-xs" />
                                             </div>
                                         )}
-                                        {(type === 'redis' || type === 'mysql' || type === 'mariadb') && (
+                                        {type !== 'mongodb+srv' && (
                                             <label className="flex items-start gap-3 cursor-pointer pt-1">
                                                 <input
                                                     type="checkbox"
-                                                    checked={tls}
+                                                    checked={tlsEnabled}
+                                                    disabled={requiresRemoteTls}
                                                     onChange={(e) => setTls(e.target.checked)}
                                                     className="mt-0.5"
                                                 />
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-2 text-xs font-semibold">
                                                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                                                        {type === 'redis'
-                                                            ? (t ? 'Dùng TLS cho Redis' : 'Use TLS for Redis')
-                                                            : (t ? 'Dùng TLS cho MySQL/MariaDB' : 'Use TLS for MySQL/MariaDB')}
+                                                        {t ? 'Dùng TLS' : 'Use TLS'}
                                                     </div>
                                                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                                                        {type === 'redis'
-                                                            ? (t ? 'Bật cho Redis cloud hoặc URI rediss://.' : 'Enable for managed Redis or rediss:// URIs.')
-                                                            : (t ? 'Tắt nếu server từ chối kết nối SSL (MariaDB không TLS).' : 'Turn off if the server rejects SSL handshakes (non-TLS MariaDB).')}
+                                                        {requiresRemoteTls
+                                                            ? (t ? 'Kết nối từ xa áp dụng chính sách TLS của backend.' : 'Remote connections follow the backend TLS policy.')
+                                                            : (t ? 'Tắt TLS sẽ dùng kết nối plaintext nếu engine hỗ trợ.' : 'Turning TLS off uses plaintext where the engine supports it.')}
                                                     </p>
                                                 </div>
                                             </label>
@@ -688,7 +638,10 @@ export const ConnectionDialog: React.FC = () => {
                                                 <input
                                                     type="checkbox"
                                                     checked={useSshTunnel}
-                                                    onChange={(e) => setUseSshTunnel(e.target.checked)}
+                                                    onChange={(e) => {
+                                                setUseSshTunnel(e.target.checked);
+                                                if (!e.target.checked) setTls(undefined);
+                                            }}
                                                     className="rounded border-border text-violet-600 focus:ring-violet-500"
                                                 />
                                                 <div className="flex items-center gap-1.5 text-xs font-semibold">
@@ -749,7 +702,11 @@ export const ConnectionDialog: React.FC = () => {
                                                     </div>
                                                     <div className="space-y-1">
                                                         <Label className="text-[10px] text-muted-foreground">{t ? 'Hình thức xác thực SSH' : 'SSH Auth Method'}</Label>
-                                                        <Select value={sshAuthType} onValueChange={(v: 'password' | 'key') => setSshAuthType(v)}>
+                                                        <Select value={sshAuthType} onValueChange={(value: 'password' | 'key') => {
+                                                            setSshAuthType(value);
+                                                            setSshPassphrase('');
+                                                            setClearSshPassphrase(false);
+                                                        }}>
                                                             <SelectTrigger className="h-9 text-xs">
                                                                 <SelectValue />
                                                             </SelectTrigger>
@@ -772,7 +729,9 @@ export const ConnectionDialog: React.FC = () => {
                                                                 id="ssh-private-key"
                                                                 value={sshPrivateKey}
                                                                 onChange={e => setSshPrivateKey(e.target.value)}
-                                                                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...&#10;-----END OPENSSH PRIVATE KEY-----"
+                                                                placeholder={editingConnection?.hasSshPrivateKey
+                                                                    ? (t ? 'Để trống để giữ khóa đã lưu' : 'Leave blank to keep the saved key')
+                                                                    : '-----BEGIN OPENSSH PRIVATE KEY-----'}
                                                                 className="w-full h-20 rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm font-mono placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                                                             />
                                                         </div>
@@ -784,7 +743,10 @@ export const ConnectionDialog: React.FC = () => {
                                                                     type={showSshPassphrase ? 'text' : 'password'}
                                                                     value={sshPassphrase}
                                                                     onChange={e => setSshPassphrase(e.target.value)}
-                                                                    placeholder="Passphrase"
+                                                                    placeholder={editingConnection?.hasSshPassphrase && editingConnection.hasSshPrivateKey
+                                                                        ? (t ? 'Để trống để giữ passphrase đã lưu' : 'Leave blank to keep the saved passphrase')
+                                                                        : 'Passphrase'}
+                                                                    disabled={clearSshPassphrase}
                                                                     className="h-9 text-xs pr-8"
                                                                 />
                                                                 <button
@@ -796,6 +758,15 @@ export const ConnectionDialog: React.FC = () => {
                                                                     {showSshPassphrase ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                                                                 </button>
                                                             </div>
+                                                            {editingConnection?.hasSshPrivateKey && editingConnection.hasSshPassphrase && (
+                                                                <label className="flex items-center gap-2 text-[11px]">
+                                                                    <input type="checkbox" checked={clearSshPassphrase} onChange={(event) => {
+                                                                        setClearSshPassphrase(event.target.checked);
+                                                                        if (event.target.checked) setSshPassphrase('');
+                                                                    }} />
+                                                                    {t ? 'Xóa passphrase đã lưu' : 'Remove the saved passphrase'}
+                                                                </label>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 ) : (
@@ -807,7 +778,9 @@ export const ConnectionDialog: React.FC = () => {
                                                                 type={showSshPassphrase ? 'text' : 'password'}
                                                                 value={sshPassphrase}
                                                                 onChange={e => setSshPassphrase(e.target.value)}
-                                                                placeholder="SSH Password"
+                                                                placeholder={editingConnection?.hasSshPassphrase && !editingConnection.hasSshPrivateKey
+                                                                    ? (t ? 'Để trống để giữ mật khẩu đã lưu' : 'Leave blank to keep the saved password')
+                                                                    : 'SSH Password'}
                                                                 className="h-9 text-xs pr-8"
                                                             />
                                                             <button
@@ -982,7 +955,11 @@ export const ConnectionDialog: React.FC = () => {
                                 <Button size="sm" onClick={handleSave} disabled={isSaving} className="bg-violet-600 hover:bg-violet-700 text-white min-w-[110px] text-xs h-8">
                                     {isSaving
                                         ? (t ? 'Đang lưu...' : 'Saving...')
-                                        : (isEditing ? (t ? 'Lưu thay đổi' : 'Save Changes') : (t ? 'Lưu & Kết nối' : 'Save & Connect'))}
+                                        : isEditing
+                                            ? (t ? 'Lưu thay đổi' : 'Save Changes')
+                                            : isFileType
+                                                ? (t ? 'Lưu kết nối' : 'Save Connection')
+                                                : (t ? 'Lưu & Kết nối' : 'Save & Connect')}
                                 </Button>
                             </div>
                         </div>

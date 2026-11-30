@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAppStore } from '@/core/services/store';
+import { canImportExportConnection } from '@/core/utils/connectionTransferPolicy';
 import { connectionService } from '@/core/services/ConnectionService';
 import { toast } from 'sonner';
 import type { RowData, TreeNode } from '@/core/domain/entities';
@@ -29,6 +30,7 @@ export const useVisualizeLogic = () => {
     const { activeConnectionId: sqlId, nosqlActiveConnectionId: nosqlId, connections, activeDatabase, pageStates, setPageState } = useAppStore();
     const activeConnectionId = isNoSql ? nosqlId : sqlId;
     const activeConnection = connections.find(c => c.id === activeConnectionId);
+    const exportAllowed = canImportExportConnection(activeConnection);
 
     // Ensure adapter is connected
     useEffect(() => {
@@ -250,10 +252,16 @@ export const useVisualizeLogic = () => {
 
     // ─── Handlers ───
     const handleExportPNG = useCallback(() => {
-        if (!chartRef.current) return;
+        const chart = chartRef.current;
+        if (!exportAllowed || !chart) return;
         import('html-to-image')
-            .then(({ toPng }) => toPng(chartRef.current!, { backgroundColor: '#0a0a0a', pixelRatio: 2 }))
+            .then(({ toPng }) => toPng(chart, { backgroundColor: '#0a0a0a', pixelRatio: 2 }))
             .then((dataUrl) => {
+                const state = useAppStore.getState();
+                const currentConnectionId = isNoSql ? state.nosqlActiveConnectionId : state.activeConnectionId;
+                if (!chart.isConnected || currentConnectionId !== activeConnectionId || !canImportExportConnection(
+                    state.connections.find(connection => connection.id === activeConnectionId),
+                )) return;
                 const link = document.createElement('a');
                 link.download = `chart-${title.replace(/\s+/g, '_')}-${Date.now()}.png`;
                 link.href = dataUrl;
@@ -261,10 +269,10 @@ export const useVisualizeLogic = () => {
                 toast.success('Chart exported as PNG');
             })
             .catch(() => toast.error('Failed to export PNG'));
-    }, [title]);
+    }, [activeConnectionId, exportAllowed, isNoSql, title]);
 
     const handleExportCSV = useCallback(() => {
-        if (!chartData || chartData.length === 0) return;
+        if (!exportAllowed || !chartData || chartData.length === 0) return;
         const headers = Object.keys(chartData[0]);
         const csv = csvDocument(headers, chartData.map((row) => headers.map((header) => row[header])));
         const blob = new Blob([csv], { type: 'text/csv' });
@@ -275,7 +283,7 @@ export const useVisualizeLogic = () => {
         link.click();
         URL.revokeObjectURL(url);
         toast.success('Data exported as CSV');
-    }, [chartData, title]);
+    }, [chartData, exportAllowed, title]);
 
     return {
         state: {
@@ -283,7 +291,7 @@ export const useVisualizeLogic = () => {
             chartType, xAxis, yAxis, paletteIdx, title, showGrid, showLegend, showBrush,
             curveType, animationEnabled, labelVisible, isSidebarCollapsed, activeSection,
             error, chartData, isLoading, databases, allTables, isLoadingTables, currentDb,
-            columns, numericColumns, filteredTables, downsampledData, chartRef
+            columns, numericColumns, filteredTables, downsampledData, chartRef, exportAllowed
         },
         actions: {
             setDataMode, setSelectedTable, setCustomSql, setDataLimit, setSortColumn, setSortDir,
