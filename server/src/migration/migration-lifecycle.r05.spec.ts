@@ -238,6 +238,42 @@ describe('R05 migration lifecycle invariants', () => {
     expect(completed).toHaveBeenCalledTimes(1);
     expect(listeners).toBe(0);
   });
+  it('detects a failed worker through Redis progress when no local event is emitted', async () => {
+    jest.useFakeTimers();
+    const f = setup();
+    f.job.progress = {
+      stage: 'streaming',
+      processedRows: 50,
+      unconfirmedRows: 5,
+    };
+    const controller = new MigrationController(f.service, {
+      verifyMigrationProgressTicket: () => ({ sub: 'owner', jobId: f.job.id }),
+    } as unknown as TokenService);
+    const next = jest.fn();
+    const complete = jest.fn();
+    const subscription = controller
+      .progress(f.job.id, 'fixture-ticket')
+      .subscribe({ next, complete });
+    try {
+      await jest.advanceTimersByTimeAsync(0);
+      expect(next).toHaveBeenCalledWith({
+        data: expect.objectContaining({ status: 'running', processedRows: 50 }),
+      });
+      f.job.getState.mockResolvedValue('failed');
+      await jest.advanceTimersByTimeAsync(15000);
+      expect(next).toHaveBeenLastCalledWith({
+        data: expect.objectContaining({
+          status: 'failed',
+          processedRows: 50,
+          unconfirmedRows: 5,
+        }),
+      });
+      expect(complete).toHaveBeenCalledTimes(1);
+    } finally {
+      subscription.unsubscribe();
+      jest.useRealTimers();
+    }
+  });
   it('does not retry a timed-out batch whose write may already have committed', async () => {
     const f = setup();
     f.source.exportStream.mockResolvedValueOnce(
@@ -253,21 +289,60 @@ describe('R05 migration lifecycle invariants', () => {
       /timeout/i,
     );
     expect(f.target.importData).toHaveBeenCalledTimes(1);
+    expect(f.job.progress).toMatchObject({
+      processedRows: 0,
+      unconfirmedRows: 500,
+    });
+  });
+  it('does not write if it cannot save the batch size to the job', async () => {
+    const f = setup();
+    const saveProgress = f.job.updateProgress.getMockImplementation()!;
+    f.job.updateProgress.mockImplementation(async (progress) => {
+      if (
+        typeof progress.unconfirmedRows === 'number' &&
+        progress.unconfirmedRows > 0
+      ) {
+        throw new Error('Could not save batch progress');
+      }
+      await saveProgress(progress);
+    });
+    await expect(f.processor.process(f.job as unknown as Job)).rejects.toThrow(
+      'Could not save batch progress',
+    );
+    expect(f.target.importData).not.toHaveBeenCalled();
+    expect(f.job.progress).toMatchObject({
+      stage: 'failed',
+      processedRows: 0,
+      unconfirmedRows: 0,
+    });
+  });
+  it('reports legacy failed jobs without a recorded bound as uncertain', async () => {
+    const f = setup();
+    f.job.getState.mockResolvedValue('failed');
+    f.job.progress = { stage: 'failed', processedRows: 3 };
+    await expect(
+      f.service.getPublicJob(f.job.id, 'owner'),
+    ).resolves.toMatchObject({
+      status: 'failed',
+      processedRows: 3,
+      unconfirmedRows: null,
+    });
   });
   it.each([
-    { success: false, rowCount: 0 },
-    { success: true, rowCount: 1 },
+    { success: false, rowCount: 2, confirmed: 0 },
+    { success: true, rowCount: 1, confirmed: 1 },
   ])(
     'does not report completion for an incomplete target acknowledgment %j',
-    async (response) => {
+    async ({ success, rowCount, confirmed }) => {
       const f = setup();
-      f.target.importData.mockResolvedValueOnce(response);
+      f.target.importData.mockResolvedValueOnce({ success, rowCount });
       await expect(
         f.processor.process(f.job as unknown as Job),
-      ).rejects.toThrow(/target.*rows|imported/i);
+      ).rejects.toThrow(/target did not confirm/i);
       expect(f.job.progress).toMatchObject({
         stage: 'failed',
-        processedRows: response.rowCount,
+        processedRows: confirmed,
+        unconfirmedRows: 2 - confirmed,
       });
       expect(f.target.importData).toHaveBeenCalledTimes(1);
     },

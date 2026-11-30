@@ -63,6 +63,8 @@ export interface MigrationJob {
     stage?: 'queued' | 'validating' | 'connecting' | 'preflight' | 'streaming' | 'completed' | 'failed';
     processedRows: number;
     batchesProcessed?: number;
+    /** Maximum additional rows whose write was not confirmed. Null means no recorded bound. */
+    unconfirmedRows?: number | null;
     error?: string;
 }
 
@@ -101,9 +103,10 @@ export const migrationService = {
                 const response = await apiService.post<{ ticket: string }>(`/migration/progress-ticket/${jobId}`, {});
                 ticket = response.ticket;
             } catch {
-                onError?.('Unable to authorize migration progress stream');
+                if (!terminated) onError?.('Unable to authorize migration progress stream');
                 return;
             }
+            if (terminated) return;
 
             const url = `${API_BASE_URL}/migration/progress/${jobId}?ticket=${encodeURIComponent(ticket)}`;
 

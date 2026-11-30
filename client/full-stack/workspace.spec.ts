@@ -14,6 +14,8 @@ const database = new Pool({ connectionString: fixtureEnv.DATABASE_URL });
 const suffix = randomUUID().replaceAll('-', '');
 const queryTable = `r10_browser_query_${suffix}`;
 const rowTable = `r10_browser_rows_${suffix}`;
+const transferSource = `de04_source_${suffix}`;
+const transferTarget = `de04_target_${suffix}`;
 const emails = [`r10-browser-a-${suffix}@example.com`, `r10-browser-b-${suffix}@example.com`];
 const password = 'R10Browser!Passw0rd';
 const api = 'http://127.0.0.1:3001/api';
@@ -76,13 +78,58 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   try {
-    for (const table of [queryTable, rowTable]) await database.query(`DROP TABLE IF EXISTS "${table}"`);
+    for (const table of [queryTable, rowTable, transferSource, transferTarget]) {
+      await database.query(`DROP TABLE IF EXISTS "${table}"`);
+    }
     await prisma.user.deleteMany({ where: { email: { in: emails } } });
     expect((await database.query('SELECT email FROM "User" WHERE email = ANY($1)', [emails])).rows).toEqual([]);
   } finally {
     await database.end();
     await prisma.$disconnect();
   }
+});
+
+test('shows confirmed rows and requires target review after a real migration fails in its second batch', async ({ page }) => {
+  await database.query(`
+    CREATE TABLE "${transferSource}" (id INTEGER PRIMARY KEY, note TEXT NOT NULL);
+    CREATE TABLE "${transferTarget}" (id INTEGER PRIMARY KEY CHECK (id <= 2000), note TEXT NOT NULL);
+    INSERT INTO "${transferSource}" SELECT n, 'row-' || n FROM generate_series(1, 2005) AS n;
+  `);
+  const token = await login(page, emails[0]);
+  const name = `${connectionName}-transfer`;
+  const connection = await page.request.post(`${api}/connections`, {
+    headers: { Authorization: `Bearer ${token}`, 'x-requested-with': 'XMLHttpRequest' },
+    data: {
+      name, type: 'postgres', host: '127.0.0.1', port: 15432, username: 'e2e',
+      password: 'e2e-local-only', database: 'data_explorer_e2e',
+      allowQueryExecution: true, allowImportExport: true, allowSchemaChanges: true,
+    },
+  });
+  expect(connection.status()).toBe(201);
+  const connectionId = (await connection.json()).data.id;
+  await page.reload();
+  await page.getByRole('combobox', { name: 'Select Instance', exact: true }).click();
+  await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
+  await page.getByText(/^public$/i).first().click();
+  await page.getByText(/^Tables$/i).first().click();
+  await page.getByText(transferSource, { exact: true }).first().dblclick();
+  await page.getByRole('button', { name: 'Transfer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Data Transfer Hub' })).toBeVisible();
+  await page.locator('select').filter({ has: page.getByRole('option', { name: 'Select connection...' }) }).last().selectOption(connectionId);
+  await page.getByPlaceholder('Schema (e.g. public)').last().fill('public');
+  await page.getByPlaceholder('Table name').last().fill(transferTarget);
+  await page.getByRole('button', { name: 'Start Transfer', exact: true }).click({ timeout: 20_000 });
+  await expect(page.getByText('Target Needs Review', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/2[,.]?000 rows confirmed by target/)).toBeVisible();
+  await expect(page.getByText('Up to 5 additional rows may have been written.')).toBeVisible();
+  await expect(page.getByText(`data_explorer_e2e / public.${transferTarget}`, { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start Transfer', exact: true })).toHaveCount(0);
+  const rows = await database.query(`SELECT count(*)::int AS count, min(id) AS first, max(id) AS last FROM "${transferTarget}"`);
+  expect(rows.rows).toEqual([{ count: 2000, first: 1, last: 2000 }]);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Transfer', exact: true }).click();
+  await expect(page.getByText('Target Needs Review', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'I Checked the Target', exact: true })).toBeVisible();
 });
 
 test('real login, connection, query save/reload and destructive cancel/confirm', async ({ page }) => {

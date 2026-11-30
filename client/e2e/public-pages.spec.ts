@@ -162,6 +162,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.locator('html')).toHaveClass(new RegExp(theme));
     await expect(page.locator('.landing-page')).toHaveAttribute('data-theme', theme);
     await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
+    await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
     const toggle = page.getByRole('button', { name: /^(Chuyển sang giao diện|Switch to)/ });
     await toggle.click();
     const other = theme === 'dark' ? 'light' : 'dark';
@@ -170,6 +171,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(await page.evaluate(() => localStorage.getItem('vite-ui-theme'))).toBe(theme);
     await page.reload();
     await expect(page.locator('.landing-page')).toHaveAttribute('data-theme', other);
+    await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
     await page.getByRole('button', { name: /^(Chuyển sang giao diện|Switch to)/ }).click();
     await expect(page.locator('.landing-page')).toHaveAttribute('data-theme', theme);
 
@@ -1701,65 +1703,78 @@ test('Docs Knowledge Hub keeps decorative motion on hover and fixed discovery ta
   expect(await packet.evaluate(element => getComputedStyle(element).strokeDashoffset)).toBe(frozen);
 });
 
+async function openDesktopDocsFilter(page: Page, lang: 'vi' | 'en') {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mockPublicNavigationSession(page);
+  const path = localizedNavigationPath(lang, '/docs/first-query');
+  await page.goto(path);
+  await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
+  await expect(page.locator('.public-docs')).toHaveAttribute('data-enhanced', 'true');
+  await page.evaluate(() => document.fonts.ready);
+  const evidence = await docsNavigationEvidence(page);
+  const label = lang === 'vi' ? 'Bộ lọc' : 'Filter';
+  const topics = lang === 'vi' ? 'chủ đề' : 'topics';
+  const allTopics = lang === 'vi' ? 'Tất cả chủ đề' : 'All topics';
+  const includeLabel = lang === 'vi' ? 'Chỉ hiển thị' : 'Include only';
+  const excludeLabel = lang === 'vi' ? 'Loại trừ' : 'Exclude';
+  const clearLabel = lang === 'vi' ? 'Bỏ lọc' : 'Clear filter';
+  const connectionTitle = lang === 'vi' ? 'Kết nối' : 'Connections';
+  const header = page.locator('.pe-doc-header');
+  const tools = header.locator('.pe-doc-search-tools');
+  const wrapper = tools.locator('.pe-doc-search');
+  const input = tools.getByRole('combobox');
+  const filter = tools.locator('.pe-doc-filter');
+  const popover = page.locator('.pe-search-popover');
+  const status = popover.getByRole('status');
+  const menu = page.locator('.pe-doc-filter-menu');
+  const catalog = menu.getByRole('group', { name: lang === 'vi' ? 'Nhóm tài liệu' : 'Documentation groups', exact: true });
+  const modes = menu.getByRole('group', { name: lang === 'vi' ? 'Cách lọc' : 'Filter mode', exact: true });
+  const clearFilter = menu.getByRole('menuitem', { name: clearLabel, exact: true });
+  const include = modes.getByRole('menuitemradio', { name: includeLabel, exact: true });
+  const exclude = modes.getByRole('menuitemradio', { name: excludeLabel, exact: true });
+  const connections = catalog.getByRole('menuitemradio', { name: new RegExp(`^${connectionTitle}`) });
+  const choices = catalog.getByRole('menuitemradio');
+  const heading = page.getByRole('heading', { level: 1 });
+  const headingText = (await heading.textContent())!;
+  const headerHeight = (await header.boundingBox())!.height;
+  const sidebar = page.locator('.pe-doc-sidebar .doc-sidebar-nav');
+  const native = page.locator('.pe-doc-native-nav nav');
+  const sidebarHrefs = await sidebar.locator('a[href]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
+  const nativeHrefs = await native.locator('a[href]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
+  await expect(sidebar.locator('a[href]')).toHaveCount(43);
+  await expect(native.locator('a[href]')).toHaveCount(43);
+  await expect(filter).toBeVisible();
+  await expect(filter).toHaveAccessibleName(label);
+  await expect(filter.locator('.pe-filter-label-desktop')).toBeVisible();
+  await expect(filter.locator('.pe-filter-label-desktop')).toHaveText(label);
+  const [toolsBox, wrapperBox, inputBox, filterBox] = await Promise.all([tools.boundingBox(), wrapper.boundingBox(), input.boundingBox(), filter.boundingBox()]);
+  expect(toolsBox!.width).toBeLessThanOrEqual(472);
+  expect(wrapperBox!.width).toBeLessThanOrEqual(360);
+  expect(inputBox!.width).toBeGreaterThanOrEqual(44);
+  expect(inputBox!.width).toBeLessThan(wrapperBox!.width);
+  expect(inputBox!.height).toBeGreaterThanOrEqual(44);
+  expect(filterBox!.width).toBeGreaterThanOrEqual(44);
+  expect(filterBox!.height).toBeGreaterThanOrEqual(44);
+  expect(wrapperBox!.x + wrapperBox!.width).toBeLessThanOrEqual(filterBox!.x);
+  await expectHeaderControlsNotOverlapping(header, true);
+  await input.click();
+  await expect(input).toHaveValue('');
+  await expect(page.getByRole('option')).toHaveCount(8);
+  await expect(status).toHaveText(`8/43 ${topics}`);
+  const options = page.getByRole('listbox').getByRole('option');
+  return {
+    filter, menu, header, popover, input, catalog, modes, choices, includeLabel, excludeLabel, include, exclude,
+    clearFilter, allTopics, topics, label, connections, connectionTitle, options, path, heading, headingText, status,
+    filterBox, headerHeight, evidence, sidebar, sidebarHrefs, native, nativeHrefs,
+  };
+}
+
 for (const lang of ['vi', 'en'] as const) {
-  test(`Docs real group filter ${lang} includes/excludes topics, caps desktop tools and keeps the article and topic navigation intact`, async ({ page }) => {
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await mockPublicNavigationSession(page);
-    const path = localizedNavigationPath(lang, '/docs/first-query');
-    await page.goto(path);
-    await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
-    await expect(page.locator('.public-docs')).toHaveAttribute('data-enhanced', 'true');
-    await page.evaluate(() => document.fonts.ready);
-    const evidence = await docsNavigationEvidence(page);
-    const label = lang === 'vi' ? 'Bộ lọc' : 'Filter';
-    const topics = lang === 'vi' ? 'chủ đề' : 'topics';
-    const allTopics = lang === 'vi' ? 'Tất cả chủ đề' : 'All topics';
-    const includeLabel = lang === 'vi' ? 'Chỉ hiển thị' : 'Include only';
-    const excludeLabel = lang === 'vi' ? 'Loại trừ' : 'Exclude';
-    const clearLabel = lang === 'vi' ? 'Bỏ lọc' : 'Clear filter';
-    const connectionTitle = lang === 'vi' ? 'Kết nối' : 'Connections';
-    const header = page.locator('.pe-doc-header');
-    const tools = header.locator('.pe-doc-search-tools');
-    const wrapper = tools.locator('.pe-doc-search');
-    const input = tools.getByRole('combobox');
-    const filter = tools.locator('.pe-doc-filter');
-    const popover = page.locator('.pe-search-popover');
-    const status = popover.getByRole('status');
-    const menu = page.locator('.pe-doc-filter-menu');
-    const catalog = menu.getByRole('group', { name: lang === 'vi' ? 'Nhóm tài liệu' : 'Documentation groups', exact: true });
-    const modes = menu.getByRole('group', { name: lang === 'vi' ? 'Cách lọc' : 'Filter mode', exact: true });
-    const clearFilter = menu.getByRole('menuitem', { name: clearLabel, exact: true });
-    const include = modes.getByRole('menuitemradio', { name: includeLabel, exact: true });
-    const exclude = modes.getByRole('menuitemradio', { name: excludeLabel, exact: true });
-    const connections = catalog.getByRole('menuitemradio', { name: new RegExp(`^${connectionTitle}`) });
-    const choices = catalog.getByRole('menuitemradio');
-    const heading = page.getByRole('heading', { level: 1 });
-    const headingText = (await heading.textContent())!;
-    const headerHeight = (await header.boundingBox())!.height;
-    const sidebar = page.locator('.pe-doc-sidebar .doc-sidebar-nav');
-    const native = page.locator('.pe-doc-native-nav nav');
-    const sidebarHrefs = await sidebar.locator('a[href]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
-    const nativeHrefs = await native.locator('a[href]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
-    await expect(sidebar.locator('a[href]')).toHaveCount(43);
-    await expect(native.locator('a[href]')).toHaveCount(43);
-    await expect(filter).toBeVisible();
-    await expect(filter).toHaveAccessibleName(label);
-    await expect(filter.locator('.pe-filter-label-desktop')).toBeVisible();
-    await expect(filter.locator('.pe-filter-label-desktop')).toHaveText(label);
-    const [toolsBox, wrapperBox, inputBox, filterBox] = await Promise.all([tools.boundingBox(), wrapper.boundingBox(), input.boundingBox(), filter.boundingBox()]);
-    expect(toolsBox!.width).toBeLessThanOrEqual(472);
-    expect(wrapperBox!.width).toBeLessThanOrEqual(360);
-    expect(inputBox!.width).toBeGreaterThanOrEqual(44);
-    expect(inputBox!.width).toBeLessThan(wrapperBox!.width);
-    expect(inputBox!.height).toBeGreaterThanOrEqual(44);
-    expect(filterBox!.width).toBeGreaterThanOrEqual(44);
-    expect(filterBox!.height).toBeGreaterThanOrEqual(44);
-    expect(wrapperBox!.x + wrapperBox!.width).toBeLessThanOrEqual(filterBox!.x);
-    await expectHeaderControlsNotOverlapping(header, true);
-    await input.click();
-    await expect(input).toHaveValue('');
-    await expect(page.getByRole('option')).toHaveCount(8);
-    await expect(status).toHaveText(`8/43 ${topics}`);
+  test(`Docs real group filter ${lang} includes topics and checks desktop geometry`, async ({ page }) => {
+    const {
+      filter, menu, header, popover, input, catalog, modes, choices, includeLabel, excludeLabel, include,
+      exclude, clearFilter, allTopics, topics, label, connections, connectionTitle, options, path, heading, headingText, status,
+    } = await openDesktopDocsFilter(page, lang);
     await filter.click();
     await expect(menu).toBeVisible();
     await expect(menu).toHaveAttribute('role', 'menu');
@@ -1823,7 +1838,6 @@ for (const lang of ['vi', 'en'] as const) {
     await expect(status).toHaveText(`8/9 ${topics}`);
     await expect(popover).toContainText(`${includeLabel} · ${connectionTitle}`);
     const connectionTopics = DOCS_CATALOG.find(group => group.id === 'connections')!.items;
-    const options = page.getByRole('listbox').getByRole('option');
     await expect(options).toHaveCount(8);
     await expect.poll(() => options.evaluateAll(elements => elements.map(element => ({ tagName: element.tagName, href: element.getAttribute('href') })))).toEqual(
       connectionTopics.slice(0, 8).map(topic => ({ tagName: 'A', href: localizedNavigationPath(lang, `/docs/${topic.id}`) })),
@@ -1855,7 +1869,13 @@ for (const lang of ['vi', 'en'] as const) {
     await expect(status).toHaveText(`8/43 ${topics}`);
     await expect(page.getByRole('option')).toHaveCount(8);
     await expect(popover.getByRole('button', { name: lang === 'vi' ? 'Đặt lại bộ lọc' : 'Reset filter', exact: true })).toHaveCount(0);
+  });
 
+  test(`Docs real group filter ${lang} excludes topics and preserves the active search`, async ({ page }) => {
+    const {
+      filter, menu, input, options, include, connections, exclude, label, excludeLabel, connectionTitle,
+      includeLabel, popover, catalog, modes, clearFilter, choices, topics, status,
+    } = await openDesktopDocsFilter(page, lang);
     await filter.click();
     await expect(include).toHaveAttribute('aria-checked', 'true');
     await connections.click();
@@ -1943,6 +1963,16 @@ for (const lang of ['vi', 'en'] as const) {
     await expect(options).toHaveAttribute('href', localizedNavigationPath(lang, '/docs/postgres'));
     await expect(options).toHaveAttribute('aria-selected', 'true');
     await expect(input).toHaveAttribute('aria-activedescendant', (await options.getAttribute('id'))!);
+  });
+
+  test(`Docs real group filter ${lang} resets the filter and preserves article navigation`, async ({ page }) => {
+    const {
+      input, filter, options, include, connections, exclude, popover, label, catalog, modes, choices, menu, topics,
+      status, clearFilter, filterBox, header, headerHeight, evidence, path, heading, headingText, sidebar, sidebarHrefs, native, nativeHrefs,
+    } = await openDesktopDocsFilter(page, lang);
+    await input.fill('postgres');
+    await expect(options).toHaveCount(1);
+    await expect(options).toHaveAttribute('href', localizedNavigationPath(lang, '/docs/postgres'));
     await filter.click();
     await expect(clearFilter).toHaveAttribute('aria-disabled', 'true');
     await expect(choices.first()).toHaveAttribute('aria-checked', 'true');

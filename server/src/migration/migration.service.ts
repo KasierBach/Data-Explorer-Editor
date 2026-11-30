@@ -283,18 +283,23 @@ export class MigrationService {
 
     const state = await job.getState();
     const progress = job.progress as Partial<MigrationJob> | undefined;
+    const status =
+      state === 'active' && progress?.status
+        ? progress.status
+        : this.mapBullStatus(state);
 
     return {
       id: job.id!,
-      status:
-        state === 'active' && progress?.status
-          ? progress.status
-          : this.mapBullStatus(state),
+      status,
       stage:
         progress?.stage ||
         (state === 'waiting' || state === 'delayed' ? 'queued' : 'streaming'),
       processedRows: progress?.processedRows || 0,
       batchesProcessed: progress?.batchesProcessed || 0,
+      unconfirmedRows:
+        status === 'failed'
+          ? (progress?.unconfirmedRows ?? null)
+          : progress?.unconfirmedRows,
       error: job.failedReason || progress?.error,
     };
   }
@@ -317,9 +322,9 @@ export class MigrationService {
     updater: Partial<MigrationJob> | ((job: any) => void),
   ) {
     const job = await this.migrationQueue.getJob(jobId);
-    if (!job) return;
+    if (!job) throw new NotFoundException('Job not found.');
 
-    const progress = (job.progress as any) || {};
+    const progress = { ...(job.progress as any) };
     if (typeof progress.processedRows !== 'number') progress.processedRows = 0;
     if (typeof progress.batchesProcessed !== 'number')
       progress.batchesProcessed = 0;
@@ -347,6 +352,7 @@ export class MigrationService {
     await this.updateJob(jobId, {
       stage,
       ...(status ? { status } : {}),
+      ...(stage === 'validating' ? { unconfirmedRows: 0 } : {}),
     });
   }
 
@@ -609,6 +615,13 @@ export class MigrationService {
             // never retries, and cannot erase bookkeeping for a committed batch.
             await this.reauthorizeMigrationContext(userId, resolvedContext);
             if (failed) return;
+            // Keep the batch size in Redis until the target acknowledges its write.
+            // If this checkpoint fails, do not send the batch to the database.
+            await this.updateJob(jobId, { unconfirmedRows: batch.length });
+            if (failed) {
+              await this.updateJob(jobId, { unconfirmedRows: 0 });
+              return;
+            }
             let imported: { success: boolean; rowCount: number };
             try {
               imported = await resolvedContext.targetStrategy.importData(
@@ -620,13 +633,17 @@ export class MigrationService {
                 },
               );
             } catch (error) {
+              const rejectedBeforeWrite = isRetryableMigrationBatchError(error);
+              if (rejectedBeforeWrite) {
+                await this.updateJob(jobId, { unconfirmedRows: 0 });
+              }
               await this.freshnessService.invalidatePartialWrite(
                 error,
                 canonicalDto.targetConnectionId,
                 resolvedContext.targetConn.database,
               );
               if (
-                !isRetryableMigrationBatchError(error) ||
+                !rejectedBeforeWrite ||
                 attemptSize <= batchPlan.minimumBatchSize
               ) {
                 throw error;
@@ -646,6 +663,7 @@ export class MigrationService {
               continue;
             }
             if (
+              imported.success === true &&
               Number.isInteger(imported.rowCount) &&
               imported.rowCount > 0 &&
               imported.rowCount <= batch.length
@@ -653,6 +671,7 @@ export class MigrationService {
               await this.updateJob(jobId, (job) => {
                 job.processedRows += imported.rowCount;
                 job.batchesProcessed += 1;
+                job.unconfirmedRows = batch.length - imported.rowCount;
               });
             }
             if (imported.rowCount > 0) {
@@ -662,11 +681,11 @@ export class MigrationService {
               );
             }
             if (
-              imported.success === false ||
+              imported.success !== true ||
               imported.rowCount !== batch.length
             ) {
               throw new Error(
-                `Target imported ${imported.rowCount} of ${batch.length} rows. Inspect the target before starting another transfer.`,
+                `Target did not confirm all ${batch.length} rows in the batch. Inspect the target before starting another transfer.`,
               );
             }
             this.logger.verbose(

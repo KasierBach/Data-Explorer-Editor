@@ -1,0 +1,28 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Data Explorer: Docker Cleanup",
+      "type": "process",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/server/test/cleanup-local-docker.ps1",
+        "-RunDirectory",
+        "${input:dockerFixtureRun}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "dockerFixtureRun",
+      "type": "promptString",
+      "description": "Enter the gate output directory containing fixture-run.json"
+    }
+  ]
+}

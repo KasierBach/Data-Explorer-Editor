@@ -53,6 +53,8 @@ export interface MigrationJob {
   stage: MigrationStage;
   processedRows: number;
   batchesProcessed: number;
+  /** Maximum additional rows whose write was not confirmed. Null means no recorded bound. */
+  unconfirmedRows?: number | null;
   error?: string;
 }
 

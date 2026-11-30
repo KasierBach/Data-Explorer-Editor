@@ -245,6 +245,7 @@ describe('R05 native migration worker, HTTP ownership and terminal progress', ()
       status: 'failed',
       stage: 'failed',
       processedRows: 0,
+      unconfirmedRows: 0,
     });
     expect(job.error).toMatch(/division by zero/i);
     expect((await checksum(target)).count).toBe(0);
@@ -261,10 +262,44 @@ describe('R05 native migration worker, HTTP ownership and terminal progress', ()
       stage: 'failed',
       processedRows: 0,
       batchesProcessed: 0,
+      unconfirmedRows: 5,
     });
     expect(job.error).toMatch(/check constraint/i);
     expect((await checksum(target)).count).toBe(0);
     expect((await authorized('get', '/api/health/live')).status).toBe(200);
+  }, 30000);
+  it('reports confirmed rows and a bounded unknown batch when acknowledgment is lost after a real commit', async () => {
+    await postgres.query(
+      `INSERT INTO ${source} SELECT n,'row-'||n FROM generate_series(6,2005)n`,
+    );
+    const strategy = app.get(DatabaseStrategyFactory).getStrategy('postgres');
+    const importData = strategy.importData.bind(strategy);
+    let writes = 0;
+    const targetWrite = jest
+      .spyOn(strategy, 'importData')
+      .mockImplementation(async (...args) => {
+        const result = await importData(...args);
+        if (++writes === 2)
+          throw new Error(
+            'Fixture lost the target acknowledgment after COMMIT',
+          );
+        return result;
+      });
+    try {
+      const jobId = await start();
+      expect(await terminal(jobId)).toMatchObject({
+        status: 'failed',
+        processedRows: 2000,
+        batchesProcessed: 1,
+        unconfirmedRows: 5,
+        error: 'Fixture lost the target acknowledgment after COMMIT',
+      });
+      expect(targetWrite).toHaveBeenCalledTimes(2);
+      expect(await checksum(target)).toEqual(await checksum(source));
+      expect((await checksum(target)).count).toBe(2005);
+    } finally {
+      targetWrite.mockRestore();
+    }
   }, 30000);
   it.each([
     'membership',
