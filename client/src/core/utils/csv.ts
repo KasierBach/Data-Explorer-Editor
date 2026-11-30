@@ -1,5 +1,6 @@
 export function csvCell(value: unknown): string {
     if (value === null || value === undefined) return '';
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
     const raw = typeof value === 'object' ? JSON.stringify(value) : String(value);
     const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;

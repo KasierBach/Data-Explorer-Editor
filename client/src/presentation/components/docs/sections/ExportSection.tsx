@@ -18,8 +18,8 @@ export function ExportSection({ lang }: Props) {
                         {
                             format: 'CSV',
                             desc: t
-                                ? 'Có header cột và dữ liệu trang đã tải/sau lọc cục bộ. Có thể mở bằng spreadsheet, nhưng đây là CSV text, không phải file Excel XLSX.'
-                                : 'Includes headers and loaded/locally filtered page rows. A spreadsheet can open it, but this is CSV text, not an Excel XLSX file.',
+                                ? 'Có header cột và dữ liệu trang đã tải/sau lọc cục bộ. Có thể mở bằng spreadsheet, nhưng đây là CSV text, không phải file Excel XLSX. Số âm giữ dạng số. Khi nhập lại qua trình đọc CSV của ứng dụng, null và chuỗi rỗng đều thành ô trống.'
+                                : 'Includes headers and loaded/locally filtered page rows. A spreadsheet can open it, but this is CSV text, not an Excel XLSX file. Negative numbers keep their numeric representation. The app’s CSV importer reads both null and empty strings as empty cells.',
                             example: 'id,name\n1,Alex Chen\n2,Sarah Miller',
                             filename: 'users_export.csv',
                         },
