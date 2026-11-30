@@ -3,10 +3,11 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { getBillingPlan } from './billing-plans';
+import { getBillingPlan, paidBillingPlans } from './billing-plans';
 import type { CreateCheckoutDto } from './dto/create-checkout.dto';
 import {
   createCheckoutRequest,
@@ -39,9 +40,21 @@ export class BillingService {
     ];
   }
 
+  getCheckoutOptions() {
+    const providers = this.providers
+      .filter((provider) => provider.isCheckoutConfigured())
+      .map((provider) => provider.name);
+    return paidBillingPlans.map(({ code }) => ({ planCode: code, providers }));
+  }
+
   async createCheckout(userId: string, dto: CreateCheckoutDto) {
     const provider = this.getProvider(dto.provider);
     const plan = getBillingPlan(dto.planCode);
+    if (!provider.isCheckoutConfigured()) {
+      throw new ServiceUnavailableException(
+        'This payment method is currently unavailable.',
+      );
+    }
     const providerOrderId = this.createProviderOrderId(provider.name);
 
     const payment = await this.prisma.payment.create({

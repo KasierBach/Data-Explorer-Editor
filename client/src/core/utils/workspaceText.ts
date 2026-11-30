@@ -819,11 +819,11 @@ const workspaceText = {
         },
         pricingSection: {
             title: 'Giá rõ ràng cho database workspace',
-            description: 'Thanh toán bằng VND qua MoMo và ZaloPay. Giá USD chỉ dùng để tham khảo.',
+            description: 'Xem thời hạn và giá Pro bằng VND. Giá USD chỉ dùng để tham khảo.',
             bestValue: 'Đáng giá nhất',
             openWorkspace: 'Mở workspace',
-            upgradeInProfile: 'Nâng cấp trong hồ sơ',
-            footerNote: 'MoMo và ZaloPay chỉ kích hoạt Pro sau khi webhook từ nhà cung cấp xác nhận thành công.',
+            upgradeInProfile: 'Kiểm tra Pro trong hồ sơ',
+            footerNote: 'Hồ sơ hiển thị phương thức thanh toán hiện có. Pro chỉ kích hoạt sau khi nhà cung cấp xác nhận thanh toán.',
         },
         landingImages: {
             heroWorkspace: 'Workspace Data Explorer đang chạy query JOIN giữa hai bảng',
@@ -1777,11 +1777,11 @@ const workspaceText = {
         },
         pricingSection: {
             title: 'Clear pricing for a database workspace',
-            description: 'Pay in VND through MoMo and ZaloPay. USD prices are reference copy only.',
+            description: 'See Pro durations and prices in VND. USD prices are for reference.',
             bestValue: 'Best value',
             openWorkspace: 'Open workspace',
-            upgradeInProfile: 'Upgrade in profile',
-            footerNote: 'MoMo and ZaloPay checkout activates Pro only after a confirmed provider webhook.',
+            upgradeInProfile: 'Check Pro in profile',
+            footerNote: 'Your profile shows available payment methods. MoMo and ZaloPay purchases activate Pro after provider confirmation.',
         },
         landingImages: {
             heroWorkspace: 'Data Explorer workspace running a JOIN query across two tables',

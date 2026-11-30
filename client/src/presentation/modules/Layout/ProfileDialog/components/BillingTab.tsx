@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from '@/presentation/components/ui/button';
 import { BadgeCheck, Clock3, CreditCard, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { AuthUser } from '@/core/services/store/slices/authSlice';
+import { BillingService, type BillingCheckoutOption } from '@/core/services/BillingService';
 import {
     paidBillingPlans,
     paymentProviderLabels,
@@ -21,6 +22,10 @@ interface BillingTabProps {
 
 const paymentProviders = Object.entries(paymentProviderLabels) as [PaymentProviderName, string][];
 
+type Availability =
+    | { status: 'loading' | 'error' }
+    | { status: 'ready'; options: BillingCheckoutOption[] };
+
 function formatDate(value?: string) {
     if (!value) return 'Not active';
     return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value));
@@ -34,6 +39,23 @@ export const BillingTab: React.FC<BillingTabProps> = ({
 }) => {
     const isPro = user?.plan === 'pro' && user?.subscriptionStatus === 'active';
     const expiresAt = user?.planExpiresAt || user?.billingDate;
+    const [availability, setAvailability] = useState<Availability>({ status: 'loading' });
+    const [availabilityRequest, setAvailabilityRequest] = useState(0);
+
+    useEffect(() => {
+        let active = true;
+        void BillingService.getCheckoutOptions().then((options) => {
+            if (active) setAvailability({ status: 'ready', options });
+        }).catch(() => {
+            if (active) setAvailability({ status: 'error' });
+        });
+        return () => { active = false; };
+    }, [availabilityRequest]);
+
+    const providersByPlan = new Map<PaidPlanCode, PaymentProviderName[]>(
+        availability.status === 'ready' ? availability.options.map(option => [option.planCode, option.providers]) : [],
+    );
+    const hasCheckoutOptions = [...providersByPlan.values()].some(providers => providers.length > 0);
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -41,7 +63,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                 <div>
                     <h3 className="text-lg font-semibold">{t('tabs.billing')}</h3>
                     <p className="text-sm text-muted-foreground">
-                        Real checkout through MoMo and ZaloPay. Prices are charged in VND.
+                        {t('billingAvailability.chargedInVnd')}
                     </p>
                 </div>
                 <Button
@@ -50,7 +72,11 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                     size="sm"
                     className="w-fit gap-2 border-border/60"
                     disabled={isLoading}
-                    onClick={() => actions.handleRefreshBilling()}
+                    onClick={() => {
+                        actions.handleRefreshBilling();
+                        setAvailability({ status: 'loading' });
+                        setAvailabilityRequest(request => request + 1);
+                    }}
                 >
                     <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
                     Refresh
@@ -69,7 +95,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                                 {isPro ? 'Data Explorer Pro' : 'Data Explorer Free'}
                             </h4>
                             <p className="text-sm text-muted-foreground">
-                                {isPro ? `Active until ${formatDate(expiresAt)}` : 'Upgrade with a time-based Pro pass.'}
+                                {isPro ? `Active until ${formatDate(expiresAt)}` : t('billingAvailability.checkPro')}
                             </p>
                         </div>
                     </div>
@@ -87,6 +113,13 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                     <h4 className="text-sm font-semibold">Choose Pro access</h4>
                     <span className="text-xs text-muted-foreground">USD is reference copy only</span>
                 </div>
+                {!hasCheckoutOptions && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                        {t(availability.status === 'ready'
+                            ? 'billingAvailability.unavailable'
+                            : `billingAvailability.${availability.status}`)}
+                    </p>
+                )}
 
                 <div className="grid gap-3">
                     {paidBillingPlans.map((plan) => (
@@ -107,7 +140,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                                     <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
-                                    {paymentProviders.map(([provider, label]) => (
+                                    {paymentProviders.filter(([provider]) => providersByPlan.get(plan.code)?.includes(provider)).map(([provider, label]) => (
                                         <Button
                                             key={`${plan.code}-${provider}`}
                                             type="button"
@@ -120,6 +153,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                                             {plan.code === 'pro_monthly' ? 'Monthly' : 'Yearly'} with {label}
                                         </Button>
                                     ))}
+                                    {hasCheckoutOptions && !providersByPlan.get(plan.code)?.length && (
+                                        <p className="text-sm text-muted-foreground">{t('billingAvailability.planUnavailable')}</p>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -133,7 +169,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                     <div>
                         <h4 className="text-sm font-semibold">Supported payment methods</h4>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            MoMo and ZaloPay checkout are confirmed by provider webhook before Pro is activated.
+                            {t('billingAvailability.activation')}
                         </p>
                     </div>
                 </div>
