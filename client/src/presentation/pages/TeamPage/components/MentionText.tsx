@@ -1,4 +1,4 @@
-import type { ComposerMember } from './CommentComposer';
+import type { ComposerMember } from './commentMentions';
 
 /** Matches @username, @firstname, or @email tokens in comment bodies. */
 function buildMentionPattern() {

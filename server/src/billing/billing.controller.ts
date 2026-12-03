@@ -21,6 +21,12 @@ export class BillingController {
     return this.billingService.getPlans();
   }
 
+  @Get('checkout-options')
+  @UseGuards(JwtAuthGuard)
+  getCheckoutOptions() {
+    return this.billingService.getCheckoutOptions();
+  }
+
   @Post('checkout')
   @UseGuards(JwtAuthGuard)
   createCheckout(

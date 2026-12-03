@@ -36,6 +36,7 @@ export interface VerifiedPayment {
 export interface PaymentProvider {
   name: PaymentProviderName;
   displayName: string;
+  isCheckoutConfigured(): boolean;
   createCheckout(input: CheckoutRequest): Promise<CheckoutResult>;
   verifyWebhook(payload: unknown): Promise<VerifiedPayment>;
 }

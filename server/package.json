@@ -23,6 +23,8 @@
     "test:watch": "jest --watch",
     "test:ci": "jest --runInBand",
     "test:e2e": "node --test test/e2e-environment.test.cjs && jest --config jest-e2e.json --runInBand",
+    "test:local-docker": "pwsh -NoProfile -File test/run-local-gate.ps1",
+    "cleanup:local-docker": "pwsh -NoProfile -File test/cleanup-local-docker.ps1",
     "test:cov": "jest --coverage --runInBand",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:load": "node scripts/load/http-load.mjs load",
@@ -149,10 +151,10 @@
     ],
     "coverageThreshold": {
       "global": {
-        "lines": 55.32,
-        "branches": 46.88,
-        "functions": 49.68,
-        "statements": 54.52
+        "lines": 70.04,
+        "branches": 63.14,
+        "functions": 65.42,
+        "statements": 69.07
       }
     },
     "testEnvironment": "node"

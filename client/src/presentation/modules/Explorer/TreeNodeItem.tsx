@@ -70,9 +70,10 @@ interface TreeNodeProps {
     node: TreeNode;
     level: number;
     connectionId?: string | null;
+    onKeyboardOpenTable?: () => void;
 }
 
-export const TreeNodeItem: React.FC<TreeNodeProps> = memo(({ node, level, connectionId: connectionIdProp }) => {
+export const TreeNodeItem: React.FC<TreeNodeProps> = memo(({ node, level, connectionId: connectionIdProp, onKeyboardOpenTable }) => {
     // Individual selectors to prevent infinite loops (Zustand best practice)
     const storeActiveId = useAppStore(state => state.activeConnectionId);
     const expandedNodes = useAppStore(state => state.expandedNodes);
@@ -95,8 +96,9 @@ export const TreeNodeItem: React.FC<TreeNodeProps> = memo(({ node, level, connec
     const isNoSql = activeConnection?.type === 'mongodb' || activeConnection?.type === 'mongodb+srv' || activeConnection?.type === 'redis';
     const isActiveDb = node.type === 'database' && (isNoSql ? nosqlActiveDatabase === node.name : activeDatabase === node.name);
 
-    const handleToggle = (e: React.MouseEvent) => {
-        e.stopPropagation();
+    const handleToggle = (e?: React.MouseEvent) => {
+        e?.stopPropagation();
+        e?.currentTarget.parentElement?.focus();
         if (node.type === 'database') {
             if (node.hasChildren) toggleExpansion(node.id);
             if (isNoSql) setNosqlDatabase(node.name);
@@ -119,6 +121,35 @@ export const TreeNodeItem: React.FC<TreeNodeProps> = memo(({ node, level, connec
         }
     };
 
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) return;
+        const { key, currentTarget: item } = event;
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' '].includes(key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (key === 'Enter' && (node.type === 'table' || node.type === 'view')) {
+            handleDoubleClick();
+            onKeyboardOpenTable?.();
+        } else if (key === 'Enter' || key === ' ') {
+            handleToggle();
+        } else if (key === 'ArrowRight' && node.hasChildren) {
+            if (isExpanded) item.querySelector<HTMLElement>('[role="treeitem"]')?.focus();
+            else handleToggle();
+        } else if (key === 'ArrowLeft') {
+            if (isExpanded && node.hasChildren) handleToggle();
+            else item.parentElement?.closest<HTMLElement>('[role="treeitem"]')?.focus();
+        } else if (key !== 'ArrowRight') {
+            const tree = item.closest('[role="tree"]');
+            if (!tree) return;
+            const visibleItems = Array.from(tree.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+            const index = visibleItems.indexOf(item);
+            if (key === 'Home') visibleItems[0]?.focus();
+            else if (key === 'End') visibleItems.at(-1)?.focus();
+            else visibleItems[index + (key === 'ArrowDown' ? 1 : -1)]?.focus();
+        }
+    };
+
     return (
         <SidebarContextMenu 
             type={node.type} 
@@ -130,63 +161,72 @@ export const TreeNodeItem: React.FC<TreeNodeProps> = memo(({ node, level, connec
             }}
         >
             <div
-                className={cn(
-                    "flex items-center py-1.5 px-2 hover:bg-accent/50 cursor-pointer select-none text-sm group transition-all duration-200 border-l-2 border-transparent",
-                    isExpanded && node.hasChildren && "bg-accent/20",
-                    isActiveDb && "border-l-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/15",
-                    (isNoSql && node.type === 'collection' && nosqlActiveCollection === node.name) && "bg-green-500/10 border-l-green-500",
-                    !isActiveDb && "hover:border-blue-500/50"
-                )}
-                style={{ paddingLeft: `${level * 12 + 4}px` }}
-                onClick={handleToggle}
-                onDoubleClick={handleDoubleClick}
+                role="treeitem"
+                aria-label={node.name}
+                aria-expanded={node.hasChildren ? isExpanded : undefined}
+                tabIndex={-1}
+                onKeyDown={handleKeyDown}
+                className="focus-visible:outline-none focus-visible:[&>div:first-child]:ring-2 focus-visible:[&>div:first-child]:ring-inset focus-visible:[&>div:first-child]:ring-primary"
             >
-                <span className="mr-0.5 w-4 h-4 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
-                    {node.hasChildren && (
-                        isExpanded ?
-                            <ChevronDown className="w-3 h-3 text-muted-foreground/70" /> :
-                            <ChevronRight className="w-3 h-3 text-muted-foreground/70" />
+                <div
+                    className={cn(
+                        "flex items-center py-1.5 px-2 hover:bg-accent/50 cursor-pointer select-none text-sm group transition-all duration-200 border-l-2 border-transparent",
+                        isExpanded && node.hasChildren && "bg-accent/20",
+                        isActiveDb && "border-l-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/15",
+                        (isNoSql && node.type === 'collection' && nosqlActiveCollection === node.name) && "bg-green-500/10 border-l-green-500",
+                        !isActiveDb && "hover:border-blue-500/50"
                     )}
-                </span>
-
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <FileIcon type={node.type} className={cn("shrink-0 transition-all group-hover:drop-shadow-[0_0_3px_rgba(59,130,246,0.3)]", node.type === 'folder' ? node.name : '')} />
-                    <span className={cn(
-                        "truncate font-medium transition-colors text-[13px]",
-                        node.type === 'database' || node.type === 'schema' ? "text-foreground/90 font-semibold uppercase tracking-tight" : "text-foreground/80 group-hover:text-foreground"
-                    )}>
-                        {node.name}
+                    style={{ paddingLeft: `${level * 12 + 4}px` }}
+                    onClick={handleToggle}
+                    onDoubleClick={handleDoubleClick}
+                >
+                    <span className="mr-0.5 w-4 h-4 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                        {node.hasChildren && (
+                            isExpanded ?
+                                <ChevronDown className="w-3 h-3 text-muted-foreground/70" /> :
+                                <ChevronRight className="w-3 h-3 text-muted-foreground/70" />
+                        )}
                     </span>
 
-                    {node.hasChildren && !isExpanded && !isActiveDb && (
-                        <div className="w-1.5 h-1.5 rounded-full bg-blue-500/20 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                    {isActiveDb && (
-                        <div className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[8px] font-black uppercase tracking-wider">
-                            {lang === 'vi' ? 'ĐANG CHỌN' : 'ACTIVE'}
-                        </div>
-                    )}
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <FileIcon type={node.type} className={cn("shrink-0 transition-all group-hover:drop-shadow-[0_0_3px_rgba(59,130,246,0.3)]", node.type === 'folder' ? node.name : '')} />
+                        <span className={cn(
+                            "truncate font-medium transition-colors text-[13px]",
+                            node.type === 'database' || node.type === 'schema' ? "text-foreground/90 font-semibold uppercase tracking-tight" : "text-foreground/80 group-hover:text-foreground"
+                        )}>
+                            {node.name}
+                        </span>
+
+                        {node.hasChildren && !isExpanded && !isActiveDb && (
+                            <div className="w-1.5 h-1.5 rounded-full bg-blue-500/20 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        )}
+                        {isActiveDb && (
+                            <div className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[8px] font-black uppercase tracking-wider">
+                                {lang === 'vi' ? 'ĐANG CHỌN' : 'ACTIVE'}
+                            </div>
+                        )}
+                    </div>
                 </div>
+
+                {isExpanded && node.hasChildren && (
+                    <div className="relative" role="group" aria-busy={isLoading || undefined}>
+                        <div
+                            className="absolute left-[13px] top-0 bottom-0 w-px bg-border/40"
+                            style={{ left: `${level * 12 + 11}px` }}
+                        />
+
+                        {isLoading && (
+                            <div className="pl-12 text-[10px] text-muted-foreground/60 py-1 flex items-center gap-2">
+                                <div className="w-2 h-2 rounded-full border border-blue-500/30 border-t-blue-500 animate-spin" />
+                                {lang === 'vi' ? 'Đang tải...' : 'Loading...'}
+                            </div>
+                        )}
+                        {children?.map(child => (
+                            <TreeNodeItem key={child.id} node={child} level={level + 1} connectionId={connectionId} onKeyboardOpenTable={onKeyboardOpenTable} />
+                        ))}
+                    </div>
+                )}
             </div>
-
-            {isExpanded && (
-                <div className="relative">
-                    <div
-                        className="absolute left-[13px] top-0 bottom-0 w-px bg-border/40"
-                        style={{ left: `${level * 12 + 11}px` }}
-                    />
-
-                    {isLoading && (
-                        <div className="pl-12 text-[10px] text-muted-foreground/60 py-1 flex items-center gap-2">
-                            <div className="w-2 h-2 rounded-full border border-blue-500/30 border-t-blue-500 animate-spin" />
-                            {lang === 'vi' ? 'Đang tải...' : 'Loading...'}
-                        </div>
-                    )}
-                    {children?.map(child => (
-                        <TreeNodeItem key={child.id} node={child} level={level + 1} connectionId={connectionId} />
-                    ))}
-                </div>
-            )}
         </SidebarContextMenu>
     );
 });

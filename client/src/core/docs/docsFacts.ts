@@ -134,14 +134,13 @@ export const DOCS_FACTS = {
     backupExpiryDefinedByApplication: false,
   },
   tls: {
-    insecureAllowedUnlessExplicitlyFalse: true,
-    strictEnvironmentValue: 'false',
+    insecureAllowedByDefault: false,
+    insecureOptInValue: 'true',
     clickhouseHttpPort: 8123,
     clickhouseHttpsPort: 8443,
-    clickhouseFormPort: 8123,
     mysqlMariaDbToggle: true,
     redisToggle: true,
-    generalUriTlsParametersPreserved: false,
+    unsupportedUriOptionsRejected: true,
   },
 } as const;
 
@@ -155,5 +154,5 @@ export const DATABASE_CAPABILITIES = [
   { type: 'mongodb+srv', name: 'MongoDB Atlas (SRV)', strategy: 'mongoDbStrategy', selector: 'nosql', workspace: 'mongodb', rowUpdateDelete: false, cancellation: 'unavailable', batch: 'single-payload', transport: 'mongo-srv' },
   { type: 'sqlite', name: 'SQLite', strategy: 'sqliteStrategy', selector: null, workspace: 'selector-gap', rowUpdateDelete: true, cancellation: 'unavailable', batch: 'atomic', transport: 'server-file' },
   { type: 'clickhouse', name: 'ClickHouse', strategy: 'clickHouseStrategy', selector: 'sql', workspace: 'sql', rowUpdateDelete: false, cancellation: 'unavailable', batch: 'sequential', transport: 'clickhouse-http' },
-  { type: 'redis', name: 'Redis target', strategy: 'redisStrategy', selector: 'nosql', workspace: 'main-content-gap', rowUpdateDelete: false, cancellation: 'unavailable', batch: 'read-commands', transport: 'redis-tls' },
+  { type: 'redis', name: 'Redis target', strategy: 'redisStrategy', selector: null, workspace: 'api-only', rowUpdateDelete: false, cancellation: 'unavailable', batch: 'read-commands', transport: 'redis-tls' },
 ] as const;

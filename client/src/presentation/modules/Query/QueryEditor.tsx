@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { SqlEditor } from '@/presentation/components/code-editor/SqlEditor';
 import type { editor } from 'monaco-editor';
+import type { SqlLanguage } from 'sql-formatter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { connectionService } from '@/core/services/ConnectionService';
 import { apiService } from '@/core/services/api.service';
@@ -10,7 +11,8 @@ import { assertAiEnabled, isAiEnabled } from '@/core/services/aiAccountPolicy';
 import { SavedQueriesDialog } from './SavedQueriesDialog';
 import { QueryHistoryDialog } from './QueryHistoryDialog';
 import { ActiveQueriesPanel } from './ActiveQueriesPanel';
-import type { QueryResult } from '@/core/domain/entities';
+import type { ConnectionType, QueryResult } from '@/core/domain/entities';
+import { canImportExportConnection } from '@/core/utils/connectionTransferPolicy';
 import { QueryResults } from './QueryResults';
 import { useSchemaInfo } from '@/presentation/hooks/useSchemaInfo';
 import { useResponsiveLayoutMode } from '@/presentation/hooks/useResponsiveLayoutMode';
@@ -38,6 +40,15 @@ type AiExplanationResponse = {
 };
 
 const SQL_SEQUENCE_TYPES = new Set(['postgres', 'cockroach', 'mysql', 'mariadb', 'mssql', 'sqlite', 'clickhouse']);
+const SQL_FORMAT_LANGUAGES = new Map<ConnectionType, SqlLanguage>([
+    ['postgres', 'postgresql'],
+    ['cockroach', 'postgresql'],
+    ['mysql', 'mysql'],
+    ['mariadb', 'mariadb'],
+    ['mssql', 'transactsql'],
+    ['sqlite', 'sqlite'],
+    ['clickhouse', 'clickhouse'],
+]);
 
 function getErrorMessage(error: unknown) {
     return error instanceof Error ? error.message : 'Unexpected error';
@@ -66,10 +77,14 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
         setDefaultResultHeight(newHeight);
     }, [tabId, updateTabMetadata, setDefaultResultHeight]);
 
+    const splitContainerRef = useRef<HTMLDivElement>(null);
+    const splitterRef = useRef<HTMLDivElement>(null);
+    const resultPanelId = React.useId();
     const resizer = useVerticalResizablePanel({
         initialHeight: initialMetadata.resultHeight || defaultResultHeight || 300,
         minHeight: 150,
         maxHeight: 0.8,
+        containerRef: splitContainerRef,
         onHeightChange: handleHeightChange,
     });
 
@@ -227,8 +242,9 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
         }
     }, [externalRunRequest, externalSql, tabId, activeConnectionId, activeDatabase, updateTabMetadata]);
 
+    const resultQueryKey = ['query-execution', tabId, activeConnectionId, activeDatabase] as const;
     const { data: results, isLoading, isFetching, error, dataUpdatedAt, errorUpdatedAt, isSuccess, isError } = useQuery<QueryResult | null, Error>({
-        queryKey: ['query-execution', tabId, activeConnectionId, activeDatabase, executedQuery, clientPageIndex, clientPageSize, scopeMatches ? runNonce : 0],
+        queryKey: [...resultQueryKey, executedQuery, clientPageIndex, clientPageSize, scopeMatches ? runNonce : 0],
         queryFn: async ({ signal }) => {
             if (!executedQuery) return null;
             if (!activeConnection) throw new Error('No active connection');
@@ -436,15 +452,32 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
     };
 
     const handleFormat = async () => {
+        if (!query.trim()) return;
+        if (!activeConnection) {
+            toast.error(text.formatRequiresConnection);
+            return;
+        }
+        const language = SQL_FORMAT_LANGUAGES.get(activeConnection.type);
+        if (!language) {
+            toast.error(text.formatUnsupported);
+            return;
+        }
+
         try {
             const { format } = await import('sql-formatter');
+            const current = useAppStore.getState();
+            if (current.activeTabId !== tabId
+                || current.activeConnectionId !== activeConnection.id
+                || current.connections.find(connection => connection.id === activeConnection.id)?.type !== activeConnection.type) return;
+
             const formatted = format(query, {
-                language: activeConnection?.type === 'mysql' ? 'mysql' : 'postgresql',
-                keywordCase: 'upper',
+                language,
+                // ClickHouse identifiers are case-sensitive, including names the formatter treats as keywords.
+                keywordCase: language === 'clickhouse' ? 'preserve' : 'upper',
             });
-            setQuery(formatted);
-        } catch (formatError) {
-            console.error('Formatting failed', formatError);
+            setQuery(currentQuery => currentQuery === query ? formatted : currentQuery);
+        } catch {
+            toast.error(text.formatFailed);
         }
     };
 
@@ -452,8 +485,13 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
 
     const handleClearResults = () => {
         setExecutedQuery(null);
+        setExecutionScope(null);
+        setClientPageIndex(0);
+        setServerTotalCount(undefined);
+        setActiveResultTab('data');
         setExplainPlan(null);
-        queryClient.removeQueries({ queryKey: ['query-execution', activeConnectionId] });
+        updateTabMetadata(tabId, { executedQuery: null, resultTab: 'data', pageIndex: 0, totalCount: undefined });
+        queryClient.removeQueries({ queryKey: resultQueryKey });
     };
 
     const handleSave = useCallback(async () => {
@@ -526,6 +564,24 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
     };
 
     const { isCompactMobileLayout, isSmallMobile } = useResponsiveLayoutMode();
+
+    const resizeResultsWithKeyboard = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const { key } = event;
+        if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', 'Escape'].includes(key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (key === 'Escape') {
+            editorRef.current?.focus();
+        } else if (key === 'Enter' || key === 'Home') {
+            if (key === 'Enter' || isResultPanelOpen) toggleResultPanel();
+        } else {
+            if (!isResultPanelOpen) toggleResultPanel();
+            if (key === 'End') resizer.resizeTo(resizer.maxHeight);
+            else resizer.resizeTo(current => current + (key === 'ArrowUp' ? 24 : -24));
+        }
+    };
 
     const handleRunRef = useRef(handleRun);
     handleRunRef.current = handleRun;
@@ -602,7 +658,7 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
                     ) : null}
                 />
 
-                <div className="flex-1 flex flex-col min-h-0 relative">
+                <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 relative">
                     <div className="flex-1 min-h-0 relative">
                         <SqlEditor
                             value={query}
@@ -621,11 +677,24 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
                     </div>
 
                     <div
-                        onPointerDown={resizer.startResizing}
+                        ref={splitterRef}
+                        role="separator"
+                        tabIndex={0}
+                        aria-label={lang === 'vi' ? 'Chiều cao kết quả truy vấn' : 'Query result height'}
+                        aria-orientation="horizontal"
+                        aria-controls={resultPanelId}
+                        aria-valuemin={0}
+                        aria-valuemax={resizer.maxHeight}
+                        aria-valuenow={isResultPanelOpen ? Math.round(resizer.height) : 0}
+                        onKeyDown={resizeResultsWithKeyboard}
+                        onPointerDown={(event) => {
+                            event.currentTarget.focus();
+                            if (!isResultPanelOpen) toggleResultPanel();
+                            resizer.startResizing(event);
+                        }}
                         className={cn(
-                            'h-1.5 bg-muted/20 border-y border-border/10 cursor-row-resize flex items-center justify-center group transition-colors select-none z-20 touch-none',
+                            'h-6 sm:h-3 shrink-0 bg-muted/20 border-y border-border/10 cursor-row-resize flex items-center justify-center group transition-colors select-none z-20 touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                             resizer.isDragging ? 'bg-blue-500/20' : 'hover:bg-blue-500/10',
-                            !isResultPanelOpen && 'hidden',
                         )}
                     >
                         <div className={cn(
@@ -635,6 +704,16 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
                     </div>
 
                     <div
+                        id={resultPanelId}
+                        inert={!isResultPanelOpen}
+                        aria-hidden={!isResultPanelOpen || undefined}
+                        onKeyDownCapture={(event) => {
+                            if (event.key !== 'Tab' || !event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+                                || !(event.target instanceof HTMLElement) || event.target.getAttribute('role') !== 'tab') return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            splitterRef.current?.focus();
+                        }}
                         style={{ height: isResultPanelOpen ? `${resizer.height}px` : '0px' }}
                         className={cn(
                             'flex flex-col overflow-hidden bg-card shrink-0 relative z-10',
@@ -643,6 +722,7 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
                     >
                         <QueryResults
                             results={results || null}
+                            exportAllowed={scopeMatches && canImportExportConnection(activeConnection)}
                             isLoading={isLoading}
                             isFetching={isFetching}
                             error={(error as Error) || null}
@@ -652,7 +732,10 @@ export const QueryEditor: React.FC<{ tabId: string; isActive: boolean }> = ({ ta
                             onTabChange={setActiveResultTab}
                             explainPlan={explainPlan}
                             onClearResults={handleClearResults}
-                            onClose={toggleResultPanel}
+                            onClose={() => {
+                                toggleResultPanel();
+                                splitterRef.current?.focus();
+                            }}
                             onSaveToDashboard={results ? openDashboardDialog : undefined}
                             pageIndex={clientPageIndex}
                             pageSize={clientPageSize}

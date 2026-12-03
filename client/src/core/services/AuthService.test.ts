@@ -94,6 +94,16 @@ describe('AuthService startup session refresh', () => {
     expect(mocks.post).toHaveBeenCalledTimes(2);
   });
 
+  it('coalesces an optional public startup and accepts an empty session', async () => {
+    mocks.post.mockResolvedValue({});
+    const options = { optionalSession: true };
+    await expect(Promise.all([
+      AuthService.refreshSession(options),
+      AuthService.refreshSession(options),
+    ])).resolves.toEqual([{}, {}]);
+    expect(mocks.post).toHaveBeenCalledExactlyOnceWith('/auth/refresh', options, {}, false);
+  });
+
   it('does not reuse a previous account’s in-flight refresh or clear the new account’s request', async () => {
     const oldSession = { access_token: 'a-new-token', user: userA };
     const newSession = { access_token: 'b-new-token', user: userB };

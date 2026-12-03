@@ -169,6 +169,42 @@ describe('Auth security (full-stack e2e)', () => {
     }, 60_000);
   });
 
+  describe('public session discovery', () => {
+    it('returns an empty result only for an optional request without a refresh cookie', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/api/auth/refresh')
+        .set(csrf)
+        .set('Cookie', 'unrelated_cookie=value')
+        .send({ optionalSession: true })
+        .expect(200);
+      expect(response.body.data).toEqual({});
+      expect(response.headers['set-cookie']).toBeUndefined();
+    });
+
+    it.each([{}, { optionalSession: false }, { optionalSession: 'true' }])(
+      'requires a cookie without the boolean opt-in (%j)',
+      async (body) => {
+        await request(app.getHttpServer())
+          .post('/api/auth/refresh')
+          .set(csrf)
+          .send(body)
+          .expect(401);
+      },
+    );
+
+    it.each(['de_refresh=', 'de_refresh=invalid-fixture-token'])(
+      'still rejects a supplied invalid refresh cookie (%s)',
+      async (cookie) => {
+        await request(app.getHttpServer())
+          .post('/api/auth/refresh')
+          .set(csrf)
+          .set('Cookie', cookie)
+          .send({ optionalSession: true })
+          .expect(401);
+      },
+    );
+  });
+
   describe('token tampering', () => {
     it('rejects access token with modified signature', async () => {
       expect.assertions(4);

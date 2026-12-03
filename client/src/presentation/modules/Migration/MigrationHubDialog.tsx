@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowRightLeft, Loader2, CheckCircle2, XCircle, Database, ArrowRight, AlertTriangle, RefreshCw, GitCompareArrows } from 'lucide-react';
 import { Button } from '@/presentation/components/ui/button';
+import { canImportExportConnection } from '@/core/utils/connectionTransferPolicy';
 import { useAppStore } from '@/core/services/store';
+import { ApiError } from '@/core/services/api.service';
 import { migrationService, type MigrationJob, type MigrationReviewSummary, type StartMigrationPayload } from '@/core/services/MigrationService';
 
 interface MigrationHubDialogProps {
@@ -34,6 +36,10 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
 
     // Job tracking
     const [job, setJob] = useState<MigrationJob | null>(null);
+    const [jobTarget, setJobTarget] = useState('');
+    const [progressError, setProgressError] = useState<string | null>(null);
+    const [progressAttempt, setProgressAttempt] = useState(0);
+    const hasJob = job !== null;
     const [isStarting, setIsStarting] = useState(false);
     const [review, setReview] = useState<MigrationReviewSummary | null>(null);
     const [isReviewing, setIsReviewing] = useState(false);
@@ -46,12 +52,21 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
         if (sourceTable) setSrcTable(sourceTable);
     }, [sourceConnectionId, sourceSchema, sourceTable]);
 
+    const srcConn = connections.find(c => c.id === srcConnId);
+    const tgtConn = connections.find(c => c.id === tgtConnId);
+    const sshBlocked = Boolean(srcConn?.sshHost || tgtConn?.sshHost);
+    const sourceBlocked = !!srcConn && (!canImportExportConnection(srcConn) || srcConn.allowQueryExecution === false);
+    const targetBlocked = !!tgtConn && (
+        !canImportExportConnection(tgtConn) ||
+        tgtConn.allowSchemaChanges === false ||
+        tgtConn.allowQueryExecution === false
+    );
+
     useEffect(() => {
-        if (!isOpen) {
+        if (!isOpen || hasJob) {
             setReview(null);
             setReviewError(null);
             setIsReviewing(false);
-            setJob(null);
             return;
         }
 
@@ -65,7 +80,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
             normalizedSourceTable !== '' &&
             normalizedSourceTable === normalizedTargetTable;
 
-        if (!srcConnId || !normalizedSourceTable || !tgtConnId || !normalizedTargetTable || sameEndpoint) {
+        if (!srcConnId || !normalizedSourceTable || !tgtConnId || !normalizedTargetTable || sameEndpoint || sourceBlocked || targetBlocked || sshBlocked) {
             setReview(null);
             setReviewError(null);
             setIsReviewing(false);
@@ -73,10 +88,11 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
         }
 
         let cancelled = false;
+        setReview(null);
+        setReviewError(null);
+        setIsReviewing(true);
         const timer = window.setTimeout(() => {
             if (cancelled) return;
-            setIsReviewing(true);
-            setReviewError(null);
 
             void migrationService.previewMigration({
                 sourceConnectionId: srcConnId,
@@ -105,12 +121,29 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
             cancelled = true;
             window.clearTimeout(timer);
         };
-    }, [isOpen, srcConnId, srcSchema, srcTable, tgtConnId, tgtSchema, tgtTable]);
+    }, [isOpen, hasJob, srcConnId, srcSchema, srcTable, tgtConnId, tgtSchema, tgtTable, sourceBlocked, targetBlocked, sshBlocked]);
+
+    const activeJobId = job && (job.status === 'pending' || job.status === 'running') ? job.id : '';
+    useEffect(() => {
+        if (!isOpen || !activeJobId) return;
+        return migrationService.subscribeToProgress(
+            activeJobId,
+            (updatedJob) => {
+                setJob(updatedJob);
+                setProgressError(null);
+            },
+            setProgressError,
+        );
+    }, [isOpen, activeJobId, progressAttempt]);
 
     const handleStart = useCallback(async () => {
         if (!srcConnId || !srcTable || !tgtConnId || !tgtTable) return;
 
         setIsStarting(true);
+        setProgressError(null);
+        const tablePath = [review?.target.schema ?? tgtSchema.trim(), review?.target.table ?? tgtTable.trim()]
+            .filter(Boolean).join('.');
+        setJobTarget([review?.target.connectionName ?? tgtConn?.name, tgtConn?.database, tablePath].filter(Boolean).join(' / '));
         try {
             const payload: StartMigrationPayload = {
                 sourceConnectionId: srcConnId,
@@ -122,33 +155,29 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
             };
 
             const { jobId } = await migrationService.startMigration(payload);
-
-            // Subscribe to SSE progress
-            migrationService.subscribeToProgress(
-                jobId,
-                (updatedJob) => setJob(updatedJob),
-                (errMsg) => setJob(prev => {
-                    // Only set error from SSE closure if we don't have a terminal status yet
-                    if (prev && (prev.status === 'completed' || prev.status === 'failed')) {
-                        return prev;
-                    }
-                    return prev ? { ...prev, status: 'failed', error: errMsg } : null;
-                }),
-            );
+            setJob({ id: jobId, status: 'pending', processedRows: 0 });
         } catch (err) {
-            setJob({ id: '', status: 'failed', processedRows: 0, error: err instanceof Error ? err.message : 'Migration failed' });
+            // An HTTP timeout or lost reply can occur after the job was queued.
+            const rejected = err instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(err.statusCode ?? 0);
+            setJob({
+                id: '',
+                status: 'failed',
+                processedRows: 0,
+                unconfirmedRows: rejected ? 0 : null,
+                error: err instanceof Error ? err.message : 'Unable to start transfer',
+            });
         } finally {
             setIsStarting(false);
         }
-    }, [srcConnId, srcSchema, srcTable, tgtConnId, tgtSchema, tgtTable]);
+    }, [srcConnId, srcSchema, srcTable, tgtConnId, tgtSchema, tgtTable, review, tgtConn?.name, tgtConn?.database]);
 
     if (!isOpen) return null;
 
-    const srcConn = connections.find(c => c.id === srcConnId);
-    const tgtConn = connections.find(c => c.id === tgtConnId);
-    const isRunning = job?.status === 'running';
+    const isRunning = !!activeJobId && !progressError;
     const isCompleted = job?.status === 'completed';
     const isFailed = job?.status === 'failed';
+    const needsTargetReview = isFailed && (job.processedRows > 0 || job.unconfirmedRows !== 0);
+    const hasLegacyProgress = isFailed && job.id && typeof job.unconfirmedRows !== 'number';
     const normalizedSourceSchema = srcSchema.trim();
     const normalizedTargetSchema = tgtSchema.trim();
     const normalizedSourceTable = srcTable.trim();
@@ -158,14 +187,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
         normalizedSourceSchema === normalizedTargetSchema &&
         normalizedSourceTable !== '' &&
         normalizedSourceTable === normalizedTargetTable;
-    const sourceBlocked = !!srcConn && (srcConn.allowQueryExecution === false);
-    const targetBlocked = !!tgtConn && (
-        tgtConn.readOnly ||
-        tgtConn.allowImportExport === false ||
-        tgtConn.allowSchemaChanges === false ||
-        tgtConn.allowQueryExecution === false
-    );
-    const canStart = srcConnId && srcTable && tgtConnId && tgtTable && !isRunning && !isStarting && !sourceBlocked && !targetBlocked && !sameEndpoint && !isReviewing && review?.canProceed === true;
+    const canStart = srcConnId && srcTable && tgtConnId && tgtTable && !job && !isStarting && !sourceBlocked && !targetBlocked && !sshBlocked && !sameEndpoint && !isReviewing && review?.canProceed === true;
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
@@ -198,7 +220,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                                 value={srcConnId}
                                 onChange={(e) => setSrcConnId(e.target.value)}
                                 className="w-full h-8 text-xs rounded border bg-background px-2 focus:ring-1 focus:ring-indigo-500"
-                                disabled={isRunning}
+                                disabled={!!job || isStarting}
                             >
                                 <option value="">Select connection...</option>
                                 {connections.map(c => (
@@ -211,7 +233,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                                 value={srcSchema}
                                 onChange={(e) => setSrcSchema(e.target.value)}
                                 className="w-full h-8 text-xs rounded border bg-background px-2 focus:ring-1 focus:ring-indigo-500"
-                                disabled={isRunning}
+                                disabled={!!job || isStarting}
                             />
                             <input
                                 type="text"
@@ -219,7 +241,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                                 value={srcTable}
                                 onChange={(e) => setSrcTable(e.target.value)}
                                 className="w-full h-8 text-xs rounded border bg-background px-2 focus:ring-1 focus:ring-indigo-500"
-                                disabled={isRunning}
+                                disabled={!!job || isStarting}
                             />
                         </div>
 
@@ -240,7 +262,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                                 value={tgtConnId}
                                 onChange={(e) => setTgtConnId(e.target.value)}
                                 className="w-full h-8 text-xs rounded border bg-background px-2 focus:ring-1 focus:ring-blue-500"
-                                disabled={isRunning}
+                                disabled={!!job || isStarting}
                             >
                                 <option value="">Select connection...</option>
                                 {connections.map(c => (
@@ -253,7 +275,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                                 value={tgtSchema}
                                 onChange={(e) => setTgtSchema(e.target.value)}
                                 className="w-full h-8 text-xs rounded border bg-background px-2 focus:ring-1 focus:ring-blue-500"
-                                disabled={isRunning}
+                                disabled={!!job || isStarting}
                             />
                             <input
                                 type="text"
@@ -261,7 +283,7 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                                 value={tgtTable}
                                 onChange={(e) => setTgtTable(e.target.value)}
                                 className="w-full h-8 text-xs rounded border bg-background px-2 focus:ring-1 focus:ring-blue-500"
-                                disabled={isRunning}
+                                disabled={!!job || isStarting}
                             />
                         </div>
                     </div>
@@ -277,15 +299,18 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                         </div>
                     )}
 
+                    {sshBlocked && (
+                        <p role="status" className="text-xs text-amber-500">Migration requires direct connections. SSH tunnel connections are unsupported.</p>
+                    )}
                     {(sourceBlocked || targetBlocked) && (
                         <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-400">
                             {sourceBlocked
-                                ? 'Source connection must allow query execution before transfer can start.'
+                                ? 'Source connection must allow query execution and import/export before transfer can start.'
                                 : 'Target connection must allow query execution, schema changes, and import/export to receive transferred data.'}
                         </div>
                     )}
 
-                    {(reviewError || review || isReviewing) && (
+                    {!job && (reviewError || review || isReviewing) && (
                         <div className="rounded-lg border bg-muted/30 p-3 space-y-3">
                             <div className="flex items-center gap-2">
                                 <GitCompareArrows className="w-4 h-4 text-indigo-400" />
@@ -408,15 +433,18 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
 
                     {/* Progress */}
                     {job && (
-                        <div className="rounded-lg border p-3 space-y-2">
+                        <div className="rounded-lg border p-3 space-y-2" aria-live="polite">
                             <div className="flex items-center gap-2">
                                 {isRunning && <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />}
                                 {isCompleted && <CheckCircle2 className="w-4 h-4 text-green-500" />}
-                                {isFailed && <XCircle className="w-4 h-4 text-red-500" />}
+                                {isFailed && !needsTargetReview && <XCircle className="w-4 h-4 text-red-500" />}
+                                {(needsTargetReview || progressError) && <AlertTriangle className="w-4 h-4 text-amber-400" />}
                                 <span className="text-xs font-medium capitalize">
-                                    {job.status === 'running' ? 'Transferring...' :
+                                    {needsTargetReview ? 'Target Needs Review' :
+                                     progressError ? 'Progress Unavailable' :
+                                     job.status === 'running' ? 'Transferring...' :
                                      job.status === 'completed' ? 'Transfer Complete!' :
-                                     job.status === 'failed' ? 'Transfer Failed' : job.status}
+                                     job.status === 'failed' ? 'Transfer Failed' : 'Transfer Queued'}
                                 </span>
                             </div>
 
@@ -434,9 +462,34 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                                 <span className="font-mono text-foreground">
                                     {job.processedRows.toLocaleString()}
                                 </span>
-                                {' '}rows transferred
+                                {hasLegacyProgress ? ' rows recorded by the job' : ' rows confirmed by target'}
                             </div>
 
+                            {progressError && (
+                                <div className="space-y-2 text-xs text-amber-300">
+                                    <p>{progressError}. The transfer may still be running.</p>
+                                    <Button variant="outline" size="sm" onClick={() => {
+                                        setProgressError(null);
+                                        setProgressAttempt(attempt => attempt + 1);
+                                    }}>Reconnect to Progress</Button>
+                                </div>
+                            )}
+                            {needsTargetReview && (
+                                <div className="space-y-2 rounded border border-amber-500/20 bg-amber-500/10 p-2 text-xs text-amber-200">
+                                    {typeof job.unconfirmedRows === 'number' ? (
+                                        <p>{job.unconfirmedRows > 0
+                                            ? `Up to ${job.unconfirmedRows.toLocaleString()} additional rows may have been written.`
+                                            : 'The transfer stopped after confirming the rows shown above.'}</p>
+                                    ) : (
+                                        <p>{job.id
+                                            ? 'The number of additional rows that may have been written is unknown.'
+                                            : 'The start request may have queued a transfer. Verify that it has stopped before checking the target.'}</p>
+                                    )}
+                                    <p>Target <span className="break-all font-mono">{jobTarget}</span></p>
+                                    {job.id && <p>Job <span className="font-mono">{job.id}</span></p>}
+                                    <p>Compare target rows with the source snapshot and a pre-transfer backup using primary or stable unique keys. Without a stable key, review a backup before deciding how to proceed. Repeating the transfer can duplicate rows.</p>
+                                </div>
+                            )}
                             {job.stage && (
                                 <div className="text-[11px] text-muted-foreground">
                                     Stage: <span className="font-medium text-foreground capitalize">{job.stage}</span>
@@ -458,9 +511,14 @@ export const MigrationHubDialog: React.FC<MigrationHubDialogProps> = ({
                 {/* Footer */}
                 <div className="p-3 border-t flex justify-end gap-2 bg-muted/20 shrink-0">
                     <Button variant="ghost" size="sm" onClick={onClose} className="h-8 text-xs">
-                        {isCompleted || isFailed ? 'Close' : 'Cancel'}
+                        {job || isStarting ? 'Close' : 'Cancel'}
                     </Button>
-                    {!isCompleted && (
+                    {(isCompleted || isFailed) && (
+                        <Button variant="outline" size="sm" onClick={() => setJob(null)} className="h-8 text-xs">
+                            {needsTargetReview ? 'I Checked the Target' : 'New Transfer'}
+                        </Button>
+                    )}
+                    {!job && (
                         <Button
                             size="sm"
                             onClick={handleStart}

@@ -31,7 +31,8 @@ import { useAppStore } from '@/core/services/store';
 import { getTeamText } from '../teamI18n';
 import { CommentReactionBar } from './CommentReactionBar';
 import { MentionText } from './MentionText';
-import { CommentComposer, type ComposerMember } from './CommentComposer';
+import { CommentComposer } from './CommentComposer';
+import type { ComposerMember } from './commentMentions';
 import { toast } from 'sonner';
 
 

@@ -195,6 +195,37 @@ describe('R14 native Redis atomic read safety', () => {
     },
   );
 
+  it('explains a restrictive ACL when a key is readable but the safe script is denied', async () => {
+    const name = key('acl-readable');
+    const username = `r14-read-${randomUUID()}`;
+    const password = randomUUID();
+    await redis.set(name, 'fixture', 'PX', 120_000);
+    await redis.acl(
+      'SETUSER',
+      username,
+      'on',
+      `>${password}`,
+      `~${name}`,
+      '+get',
+      '+select',
+    );
+    const restricted = redis.duplicate({
+      username,
+      password,
+      enableReadyCheck: false,
+    });
+    try {
+      await restricted.connect();
+      expect(await restricted.get(name)).toBe('fixture');
+      await expect(
+        strategy.executeQuery(restricted, `GET ${name}`),
+      ).rejects.toThrow(/require Redis 7\+ EVAL_RO and ACL access/i);
+    } finally {
+      restricted.disconnect();
+      await redis.acl('DELUSER', username);
+    }
+  });
+
   it('returns coherent missing/type-changed snapshots and never synthesizes an empty collection', async () => {
     const missing = key('missing');
     expect(await strategy.getSampleRows(redis, '12', missing, 1)).toEqual([

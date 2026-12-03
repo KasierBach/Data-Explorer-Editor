@@ -24,6 +24,16 @@ export class ZaloPayProvider implements PaymentProvider {
 
   constructor(private readonly config: ConfigService) {}
 
+  isCheckoutConfigured(): boolean {
+    try {
+      this.getConfig();
+      return true;
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) return false;
+      throw error;
+    }
+  }
+
   async createCheckout(input: CheckoutRequest): Promise<CheckoutResult> {
     const cfg = this.getConfig();
     const appTransId = this.buildAppTransId(input.providerOrderId);

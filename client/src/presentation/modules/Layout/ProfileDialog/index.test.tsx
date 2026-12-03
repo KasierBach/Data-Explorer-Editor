@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ProfileDialog } from './index';
 import { useAppStore } from '@/core/services/store';
@@ -71,7 +72,7 @@ describe('ProfileDialog', () => {
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
   });
 
-  it('resets the content scroll position when switching tabs', () => {
+  it('resets the content scroll position when switching tabs and after the next frame', async () => {
     useAppStore.setState({ lang: 'en' });
     render(<ProfileDialog isOpen={true} onClose={vi.fn()} initialTab="profile" />);
 
@@ -87,5 +88,32 @@ describe('ProfileDialog', () => {
     const updatedContentArea = advancedContent.parentElement as HTMLDivElement;
 
     expect(updatedContentArea.scrollTop).toBe(0);
+
+    updatedContentArea.scrollTop = 120;
+    await waitFor(() => expect(updatedContentArea.scrollTop).toBe(0));
+  });
+
+  it('returns focus to the specified control when closing the dialog', async () => {
+    useAppStore.setState({ lang: 'en' });
+    const returnFocusRef = createRef<HTMLButtonElement>();
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <>
+        <button type="button" ref={returnFocusRef}>Account menu</button>
+        <ProfileDialog isOpen onClose={onClose} returnFocusRef={returnFocusRef} />
+      </>,
+    );
+
+    expect(returnFocusRef.current).not.toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledOnce();
+
+    rerender(
+      <>
+        <button type="button" ref={returnFocusRef}>Account menu</button>
+        <ProfileDialog isOpen={false} onClose={onClose} returnFocusRef={returnFocusRef} />
+      </>,
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Account menu' })).toHaveFocus());
   });
 });

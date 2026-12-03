@@ -46,7 +46,7 @@ export function PublicClient({ route, View }: { route: PublicRoute; View: Public
             if (!active) return;
             unsubscribe = useAppStore.subscribe(state => { if (active) setAuthenticated(state.isAuthenticated); });
             try {
-                const data = await AuthService.refreshSession();
+                const data = await AuthService.refreshSession({ optionalSession: true });
                 if (active && data.access_token && data.user) useAppStore.getState().restoreSession(data.access_token, data.user, data.accessTokenExpiresAt ?? null);
             } catch {
                 // Public pages stay readable without an active session.

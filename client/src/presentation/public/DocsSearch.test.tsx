@@ -20,6 +20,11 @@ const copy = {
     en: { filter: 'Filter', all: 'All topics', connections: 'Connections', clear: 'Clear search', reset: 'Reset filter', clearFilter: 'Clear filter', modes: 'Filter mode', include: 'Include only', exclude: 'Exclude', groups: 'Documentation groups', topics: 'topics', empty: 'No matching topics' },
 };
 
+function openFilterMenu(trigger: HTMLElement) {
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    return screen.findByRole('menu');
+}
+
 describe('DocsSearch', () => {
     it('provides real localized result links and keyboard selection', () => {
         render(<DocsSearch groups={groups} entries={entries} lang="en" hrefFor={id => `/en/docs/${id}`} />);
@@ -258,17 +263,19 @@ describe('DocsSearch', () => {
         });
 
         it(`excludes a group before text matching and preserves mode across group and query changes in ${lang}`, async () => {
-            const user = userEvent.setup();
             render(<DocsSearch groups={catalogGroups} entries={catalogEntries} lang={lang} hrefFor={hrefFor} />);
             const input = screen.getByRole('combobox');
             const filter = screen.getByRole('button', { name: text.filter });
-            await user.click(filter);
-            await user.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: new RegExp(`^${text.connections}`) }));
-            await waitFor(() => expect(input).toHaveFocus());
-            await user.keyboard('{ArrowDown}{ArrowDown}');
-            await user.click(filter);
-            await user.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: text.exclude }));
-            await waitFor(() => expect(input).toHaveFocus());
+            const selectFilterOption = async (name: string | RegExp) => {
+                const menu = await openFilterMenu(filter);
+                fireEvent.click(within(menu).getByRole('menuitemradio', { name }));
+                await waitFor(() => expect(input).toHaveFocus());
+            };
+
+            await selectFilterOption(new RegExp(`^${text.connections}`));
+            fireEvent.keyDown(input, { key: 'ArrowDown' });
+            fireEvent.keyDown(input, { key: 'ArrowDown' });
+            await selectFilterOption(text.exclude);
             const scopeLabel = `${text.exclude} · ${text.connections}`;
             expect(filter).toHaveAccessibleName(`${text.filter}: ${scopeLabel}`);
             expect(filter).toHaveAttribute('title', scopeLabel);
@@ -284,24 +291,18 @@ describe('DocsSearch', () => {
             fireEvent.change(input, { target: { value: 'Monaco' } });
             expect(screen.getByRole('option')).toHaveAttribute('href', hrefFor('editor'));
             expect(screen.getByRole('status')).toHaveTextContent(`1/1 ${text.topics}`);
-            await user.click(filter);
-            await user.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: text.include }));
-            await waitFor(() => expect(input).toHaveFocus());
+            await selectFilterOption(text.include);
             expect(input).toHaveValue('Monaco');
             expect(filter).toHaveAccessibleName(`${text.filter}: ${text.include} · ${text.connections}`);
             expect(screen.queryByRole('option')).not.toBeInTheDocument();
-            await user.click(filter);
-            await user.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: text.exclude }));
-            await waitFor(() => expect(input).toHaveFocus());
+            await selectFilterOption(text.exclude);
             expect(screen.getByRole('option')).toHaveAttribute('href', hrefFor('editor'));
             const sqlGroup = catalogGroups.find(group => group.id === 'sql-workspace')!;
-            await user.click(filter);
-            await user.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: new RegExp(`^${sqlGroup.title}`) }));
-            await waitFor(() => expect(input).toHaveFocus());
+            await selectFilterOption(new RegExp(`^${sqlGroup.title}`));
             expect(input).toHaveValue('Monaco');
             expect(filter).toHaveAccessibleName(`${text.filter}: ${text.exclude} · ${sqlGroup.title}`);
             expect(screen.queryByRole('option')).not.toBeInTheDocument();
-            await user.click(screen.getByRole('button', { name: text.clear }));
+            fireEvent.click(screen.getByRole('button', { name: text.clear }));
             expect(input).toHaveValue('');
             expect(input).toHaveFocus();
             expect(filter).toHaveAccessibleName(`${text.filter}: ${text.exclude} · ${sqlGroup.title}`);
@@ -349,41 +350,40 @@ describe('DocsSearch', () => {
         });
 
         it(`never excludes all topics and resets a preselected exclusion mode through All topics in ${lang}`, async () => {
-            const user = userEvent.setup();
             render(<DocsSearch groups={catalogGroups} entries={catalogEntries} lang={lang} hrefFor={hrefFor} />);
             const input = screen.getByRole('combobox');
             const filter = screen.getByRole('button', { name: text.filter });
-            await user.click(filter);
-            await user.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: text.exclude }));
+            let menu = within(await openFilterMenu(filter));
+            fireEvent.click(menu.getByRole('menuitemradio', { name: text.exclude }));
             await waitFor(() => expect(input).toHaveFocus());
             expect(filter).toHaveAccessibleName(text.filter);
             expect(filter).toHaveAttribute('data-active', 'false');
             expect(screen.getByRole('status')).toHaveTextContent(`8/43 ${text.topics}`);
-            await user.click(filter);
-            expect(screen.getByRole('menuitem', { name: text.clearFilter })).toHaveAttribute('aria-disabled', 'true');
-            expect(screen.getByRole('menuitemradio', { name: text.exclude })).toHaveAttribute('aria-checked', 'true');
-            await user.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${text.all}`) }));
+            menu = within(await openFilterMenu(filter));
+            expect(menu.getByRole('menuitem', { name: text.clearFilter })).toHaveAttribute('aria-disabled', 'true');
+            expect(menu.getByRole('menuitemradio', { name: text.exclude })).toHaveAttribute('aria-checked', 'true');
+            fireEvent.click(menu.getByRole('menuitemradio', { name: new RegExp(`^${text.all}`) }));
             await waitFor(() => expect(input).toHaveFocus());
             expect(screen.getByRole('status')).toHaveTextContent(`8/43 ${text.topics}`);
-            await user.click(filter);
-            expect(screen.getByRole('menuitemradio', { name: text.include })).toHaveAttribute('aria-checked', 'true');
-            await user.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${text.connections}`) }));
+            menu = within(await openFilterMenu(filter));
+            expect(menu.getByRole('menuitemradio', { name: text.include })).toHaveAttribute('aria-checked', 'true');
+            fireEvent.click(menu.getByRole('menuitemradio', { name: new RegExp(`^${text.connections}`) }));
             await waitFor(() => expect(input).toHaveFocus());
             expect(filter).toHaveAccessibleName(`${text.filter}: ${text.include} · ${text.connections}`);
             expect(screen.getByRole('status')).toHaveTextContent(`8/9 ${text.topics}`);
-            await user.click(filter);
-            await user.click(screen.getByRole('menuitemradio', { name: text.exclude }));
+            menu = within(await openFilterMenu(filter));
+            fireEvent.click(menu.getByRole('menuitemradio', { name: text.exclude }));
             await waitFor(() => expect(input).toHaveFocus());
             fireEvent.change(input, { target: { value: 'postgres' } });
             expect(screen.queryByRole('option')).not.toBeInTheDocument();
-            await user.click(screen.getByRole('button', { name: text.reset }));
+            fireEvent.click(screen.getByRole('button', { name: text.reset }));
             expect(input).toHaveValue('postgres');
             expect(input).toHaveFocus();
             expect(filter).toHaveAccessibleName(text.filter);
             expect(screen.getByRole('option')).toHaveAttribute('href', hrefFor('postgres'));
-            await user.click(filter);
-            expect(screen.getByRole('menuitemradio', { name: text.include })).toHaveAttribute('aria-checked', 'true');
-            expect(screen.getByRole('menuitemradio', { name: new RegExp(`^${text.all}`) })).toHaveAttribute('aria-checked', 'true');
+            menu = within(await openFilterMenu(filter));
+            expect(menu.getByRole('menuitemradio', { name: text.include })).toHaveAttribute('aria-checked', 'true');
+            expect(menu.getByRole('menuitemradio', { name: new RegExp(`^${text.all}`) })).toHaveAttribute('aria-checked', 'true');
         });
     }
 });

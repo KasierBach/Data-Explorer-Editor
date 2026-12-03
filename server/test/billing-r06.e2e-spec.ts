@@ -6,6 +6,7 @@ import {
   type INestApplication,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { PrismaClient, type Payment } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool, type PoolClient, type QueryResult } from 'pg';
@@ -74,11 +75,11 @@ describe('R06 native PostgreSQL entitlement and signed local-provider webhooks',
   const userIds = [randomUUID(), randomUUID()];
   const clients: PrismaClient[] = [];
   const services: BillingService[] = [];
-  let admin: Pool, app: INestApplication;
+  let admin: Pool, app: INestApplication, config: ConfigService;
 
   beforeAll(async () => {
     admin = new Pool({ connectionString: process.env.E2E_DATABASE_URL });
-    const config = new ConfigService({
+    config = new ConfigService({
       MOMO_PARTNER_CODE: 'r06-partner',
       MOMO_ACCESS_KEY: 'r06-access',
       MOMO_SECRET_KEY: MOMO_SECRET,
@@ -126,6 +127,39 @@ describe('R06 native PostgreSQL entitlement and signed local-provider webhooks',
     app.useGlobalFilters(new AllExceptionsFilter());
     await app.init();
   }, 20000);
+
+  it('reports local configuration on the authenticated checkout path without creating a payment for a disabled option', async () => {
+    const token = app.get(JwtService).sign({
+      sub: userIds[0],
+      email: `${tag}_0@example.test`,
+      role: 'user',
+      type: 'access',
+    });
+    const http = request(app.getHttpServer());
+    await http.get('/api/billing/checkout-options').expect(401);
+    config.set('ZALOPAY_KEY2', '');
+    try {
+      const response = await http
+        .get('/api/billing/checkout-options')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(response.body.data).toEqual([
+        { planCode: 'pro_monthly', providers: ['momo'] },
+        { planCode: 'pro_yearly', providers: ['momo'] },
+      ]);
+      await http
+        .post('/api/billing/checkout')
+        .set('Authorization', `Bearer ${token}`)
+        .set('x-requested-with', 'XMLHttpRequest')
+        .send({ planCode: 'pro_monthly', provider: 'zalopay' })
+        .expect(503);
+      expect(
+        await clients[0].payment.count({ where: { userId: userIds[0] } }),
+      ).toBe(0);
+    } finally {
+      config.set('ZALOPAY_KEY2', ZALO_SECRET);
+    }
+  });
 
   beforeEach(async () => {
     await clients[0].payment.deleteMany({ where: { userId: { in: userIds } } });

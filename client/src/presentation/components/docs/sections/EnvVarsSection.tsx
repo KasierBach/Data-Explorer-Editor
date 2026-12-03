@@ -117,8 +117,8 @@ export function EnvVarsSection({ lang }: Props) {
         {
           name: "ALLOW_INSECURE_DATABASE_TLS",
           desc: t
-            ? "Override TLS toàn backend. Template đặt false để verify certificate; code coi giá trị bỏ trống hoặc khác chuỗi 'false' là cho phép TLS không an toàn. Production phải đặt rõ false. Không phải cấu hình SSL mode hoặc CA riêng từng connection"
-            : "Backend-wide TLS override. Templates set false for certificate verification; the code treats an omitted value or anything other than the string 'false' as permissive. Production must explicitly set false. This is not a per-connection SSL mode or CA setting",
+            ? "Ngoại lệ TLS toàn backend cho các driver hỗ trợ. Chỉ giá trị chính xác 'true' bật ngoại lệ. Mặc định giữ xác thực chứng chỉ"
+            : "Backend-wide TLS override for supported drivers. Only the exact value 'true' enables the exception. Certificate verification is the default",
           example: "false",
         },
         {
@@ -408,8 +408,8 @@ export function EnvVarsSection({ lang }: Props) {
           <Callout type="warning">
             <p className="text-sm">
               {t
-                ? "Đặt ALLOW_INSECURE_DATABASE_TLS=false rõ ràng ở production: bỏ biến không đồng nghĩa an toàn. PostgreSQL remote tự dùng TLS, không có toggle riêng hoặc CA path từ URI. MySQL/MariaDB cần bật TLS trong form sau khi import URI; tls=false tắt transport, không chỉ tắt verify. ClickHouse remote dùng HTTP mặc định khi override bỏ trống; với false dùng HTTPS/cổng mặc định 8443."
-                : "Explicitly set ALLOW_INSECURE_DATABASE_TLS=false in production: omitting it is not secure. Remote PostgreSQL uses automatic TLS, with no per-connection toggle or URI CA path. MySQL/MariaDB require TLS enabled in the form after importing a URI; tls=false disables transport, not just verification. Remote ClickHouse defaults to HTTP when the override is omitted; false uses HTTPS/default port 8443."}
+                ? "Mặc định PostgreSQL remote xác thực TLS. ClickHouse remote dùng HTTPS cổng 8443 khi bỏ biến hoặc đặt false. Tắt TLS theo kết nối trên MySQL/MariaDB, MongoDB trực tiếp hoặc Redis dùng plaintext."
+                : "Remote PostgreSQL verifies TLS by default. Remote ClickHouse uses HTTPS on port 8443 when the flag is omitted or false. Turning TLS off on MySQL/MariaDB, direct MongoDB, or Redis uses plaintext."}
             </p>
           </Callout>
           <Prose>

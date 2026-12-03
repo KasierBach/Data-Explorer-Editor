@@ -13,6 +13,7 @@ import type { MessageEvent } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { MigrationService } from './migration.service';
+import type { MigrationJob } from './migration.types';
 import { StartMigrationDto } from './dto/start-migration.dto';
 import { TokenService } from '../auth/token.service';
 import type { AuthenticatedRequest } from '../auth/auth-request.types';
@@ -69,54 +70,57 @@ export class MigrationController {
     }
 
     return new Observable<MessageEvent>((observer) => {
-      this.migrationService
-        .getPublicJob(jobId, payload.sub)
-        .then((initialJob) => {
-          observer.next({ data: initialJob });
-          if (
-            initialJob.status === 'completed' ||
-            initialJob.status === 'failed'
-          )
-            observer.complete();
-        })
-        .catch((error) => {
-          observer.error(error);
-        });
+      const event = `migration-${jobId}`;
+      let listening = false;
+      let refreshing = false;
+      let localRevision = 0;
 
-      // Listen for progress updates
-      const listener = (update: any) => {
+      const publish = (update: MigrationJob) => {
         observer.next({ data: update });
         if (update.status === 'completed' || update.status === 'failed') {
-          cleanup();
           observer.complete();
         }
       };
-
-      this.migrationService.eventEmitter.on(`migration-${jobId}`, listener);
+      const listener = (update: MigrationJob) => {
+        localRevision++;
+        publish(update);
+      };
+      const refreshProgress = async () => {
+        if (refreshing || observer.closed) return;
+        refreshing = true;
+        const revision = localRevision;
+        try {
+          const snapshot = await this.migrationService.getPublicJob(
+            jobId,
+            payload.sub,
+          );
+          if (observer.closed) return;
+          if (!listening) {
+            this.migrationService.eventEmitter.on(event, listener);
+            listening = true;
+          }
+          if (revision === localRevision) publish(snapshot);
+        } catch (error) {
+          observer.error(error);
+        } finally {
+          refreshing = false;
+        }
+      };
 
       // Heartbeat: send a comment ping every 15s to keep the SSE connection
       // alive through proxies, load balancers, and browser idle timeouts.
       const heartbeat = setInterval(() => {
-        try {
-          observer.next({
-            data: '__heartbeat__',
-            type: 'ping',
-          } as MessageEvent);
-        } catch {
-          // observer may be closed; cleanup will handle it
-        }
+        observer.next({ data: '__heartbeat__', type: 'ping' });
+        // A stalled worker or a worker in another process cannot emit locally.
+        void refreshProgress();
       }, 15_000);
+      void refreshProgress();
 
       // Cleanup when client disconnects or migration ends
-      const cleanup = () => {
+      return () => {
         clearInterval(heartbeat);
-        this.migrationService.eventEmitter.removeListener(
-          `migration-${jobId}`,
-          listener,
-        );
+        this.migrationService.eventEmitter.removeListener(event, listener);
       };
-
-      return cleanup;
     });
   }
 }

@@ -3,20 +3,7 @@ import { Paperclip, Smile, X, FileText } from 'lucide-react';
 import { Button } from '@/presentation/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/presentation/components/ui/popover';
 import { useAppStore } from '@/core/services/store';
-
-export interface ComposerMember {
-    userId: string;
-    email: string;
-    username?: string | null;
-    firstName?: string | null;
-    lastName?: string | null;
-    avatarUrl?: string | null;
-}
-
-/** Best short handle for @-mentions: username, then first name, then email. */
-export function mentionHandle(member: ComposerMember): string {
-    return member.username || member.firstName || member.email;
-}
+import { mentionHandle, type ComposerMember } from './commentMentions';
 
 const QUICK_EMOJIS = [
     '😀', '😂', '😍', '🤔', '👍', '👎', '❤️', '🎉',

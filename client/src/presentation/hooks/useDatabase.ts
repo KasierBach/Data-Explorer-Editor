@@ -12,7 +12,7 @@ export const QUERY_KEYS = {
 /**
  * Hook to fetch the database hierarchy (Tree Nodes).
  */
-export function useDatabaseHierarchy(parentId: string | null, connectionIdProp?: string | null) {
+export function useDatabaseHierarchy(parentId: string | null, connectionIdProp?: string | null, enabled = true) {
     const { activeConnectionId: storeActiveId, connections } = useAppStore();
     const activeConnectionId = connectionIdProp || storeActiveId;
     const activeConnection = connections.find(c => c.id === activeConnectionId);
@@ -34,7 +34,7 @@ export function useDatabaseHierarchy(parentId: string | null, connectionIdProp?:
                 throw err;
             }
         },
-        enabled: !!activeConnectionId, // Only run if a connection is selected
+        enabled: enabled && !!activeConnectionId,
     });
 }
 

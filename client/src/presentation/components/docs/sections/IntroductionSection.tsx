@@ -26,8 +26,8 @@ export function IntroductionSection({ lang }: Props) {
       title={t ? "Chào mừng tới Data Explorer" : "Welcome to Data Explorer"}
       subtitle={
         t
-          ? 'Nền tảng quản trị cơ sở dữ liệu hiện đại, được thiết kế theo triết lý "AI-First" cho các Data Engineer và AI Developers.'
-          : 'A modern database management platform, designed with an "AI-First" philosophy for Data Engineers and AI Developers.'
+          ? "Workspace mã nguồn mở để kết nối, truy vấn và khám phá dữ liệu SQL và NoSQL. AI là tính năng tùy chọn."
+          : "An open-source workspace for connecting to, querying, and exploring SQL and NoSQL data. AI is optional."
       }
       gradient
       visual={<KnowledgeHub />}
@@ -35,9 +35,16 @@ export function IntroductionSection({ lang }: Props) {
     >
       <div id="knowledge-paths"><KnowledgePaths /></div>
       <Prose className="mb-12">
-        {t
-          ? "Data Explorer kết hợp trình soạn thảo SQL, workspace MongoDB và công cụ khám phá dữ liệu trong trình duyệt. AI là lớp hỗ trợ tùy chọn để soạn query, giải thích và gợi ý; bạn vẫn có thể kết nối và truy vấn mà không bật AI."
-          : "Data Explorer combines a SQL editor, a MongoDB workspace and browser-based data exploration tools. AI is an optional layer for drafting queries, explanations and suggestions; you can connect and query without enabling AI."}
+        <p>
+          {t
+            ? "Khi AI đang tắt, bạn vẫn có thể kết nối cơ sở dữ liệu, duyệt schema, chạy và lưu truy vấn, rồi xem kết quả."
+            : "With AI off, you can still connect to databases, browse schemas, run and save queries, and inspect results."}
+        </p>
+        <p>
+          {t
+            ? "AI mặc định tắt. Để dùng tính năng soạn truy vấn, giải thích hoặc gợi ý bằng AI, mở Hồ sơ → Cấu hình AI và dùng công tắc Bật/Tắt AI cho tài khoản."
+            : "AI is off by default. To use AI for query drafting, explanations, or suggestions, open Profile → Configure AI and use the Toggle AI switch for your account."}
+        </p>
       </Prose>
       <Callout type="info">
         <p className="text-sm">
@@ -61,7 +68,7 @@ export function IntroductionSection({ lang }: Props) {
         </InfoCard>
         <InfoCard
           icon={<BookOpen className="w-6 h-6 text-purple-500" />}
-          title={t ? "AI Assistant đa lane" : "Multi-lane AI Assistant"}
+          title={t ? "Trợ lý AI tùy chọn" : "Optional AI Assistant"}
           color="purple"
         >
           <p>
@@ -78,8 +85,8 @@ export function IntroductionSection({ lang }: Props) {
       >
         <Prose>
           {t
-            ? 'Hầu hết các công cụ quản trị database hiện nay đều quá đơn sơ hoặc bị sa lầy trong các thiết kế cũ kỹ từ những thập kỷ trước. Data Explorer tập trung vào ba trụ cột cốt lõi: Mật độ thông tin, Tốc độ thực thi, và Trí tuệ nhân tạo. Chúng tôi mang đến trải nghiệm "Monaco-first" — biến việc quản trị dữ liệu trở nên thoải mái như đang lập trình trên VS Code.'
-            : 'Most database management tools today are either too simplistic or bogged down in legacy designs from decades ago. Data Explorer focuses on three core pillars: Information Density, Execution Speed, and Artificial Intelligence. We bring a "Monaco-first" experience — making data management as comfortable as coding in VS Code.'}
+            ? "Data Explorer tập trung vào việc truy vấn và duyệt dữ liệu trong cùng một workspace. Trình soạn thảo Monaco mang các thao tác quen thuộc từ VS Code vào luồng làm việc với SQL."
+            : "Data Explorer brings querying and browsing data into one workspace. The Monaco editor brings familiar VS Code editing actions to SQL work."}
         </Prose>
         <Prose>
           {t
@@ -154,8 +161,8 @@ export function IntroductionSection({ lang }: Props) {
             {
               title: t ? "Trải nghiệm lập trình viên" : "Developer Experience",
               desc: t
-                ? "Monaco với highlight SQL chung, gợi ý từ schema, đa con trỏ và các thao tác editor quen thuộc. Ctrl/Cmd+Enter chạy query; Ctrl/Cmd+K mở tìm kiếm, Ctrl/Cmd+I bật AI và Ctrl/Cmd+J bật kết quả. Không có cam kết linter dialect hoặc SQL worker riêng."
-                : "Monaco with generic SQL highlighting, schema completions, multi-cursor editing and familiar editor actions. Ctrl/Cmd+Enter runs queries; Ctrl/Cmd+K opens search, Ctrl/Cmd+I toggles AI and Ctrl/Cmd+J toggles results. No per-dialect linter or custom SQL worker is promised.",
+                ? "Monaco với highlight SQL chung, gợi ý từ schema, đa con trỏ và các thao tác editor quen thuộc. Ctrl/Cmd+Enter chạy query, Ctrl/Cmd+K mở tìm kiếm, Ctrl/Cmd+I mở hoặc đóng bảng AI và Ctrl/Cmd+J mở hoặc đóng kết quả. Không có cam kết linter dialect hoặc SQL worker riêng."
+                : "Monaco with generic SQL highlighting, schema completions, multi-cursor editing and familiar editor actions. Ctrl/Cmd+Enter runs queries, Ctrl/Cmd+K opens search, Ctrl/Cmd+I opens or closes the AI panel, and Ctrl/Cmd+J toggles results. No per-dialect linter or custom SQL worker is promised.",
             },
             {
               title: t ? "Trực quan hóa tức thời" : "Instant Visualization",
@@ -182,7 +189,7 @@ export function IntroductionSection({ lang }: Props) {
 
       {/* Design Philosophy */}
       <DocSection
-        title={t ? "Triết lý Thiết kế: AI-First" : "AI-First Design Philosophy"}
+        title={t ? "Làm việc với AI tùy chọn" : "Working with optional AI"}
       >
         <div className="grid md:grid-cols-2 gap-12 items-center">
           <Prose>
@@ -358,8 +365,8 @@ export function IntroductionSection({ lang }: Props) {
             </h4>
             <Prose>
               {t
-                ? 'Chúng tôi tin rằng việc tương tác với dữ liệu không nên là một cực hình kỹ thuật. Sứ mệnh của Data Explorer là dân chủ hóa quyền truy cập dữ liệu thông qua AI, giúp các kỹ sư và nhà phân tích tập trung vào "Tại sao" thay vì "Làm thế nào" khi viết SQL.'
-                : 'We believe that interacting with data should not be a technical ordeal. Data Explorer\'s mission is to democratize data access through AI, helping engineers and analysts focus on the "Why" rather than the "How" when writing SQL.'}
+                ? "Giúp kỹ sư và nhà phân tích truy vấn, kiểm tra và chia sẻ dữ liệu trong một workspace mã nguồn mở."
+                : "Help engineers and analysts query, inspect, and share data in an open-source workspace."}
             </Prose>
           </div>
           <div className="space-y-4">
