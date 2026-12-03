@@ -170,11 +170,12 @@ describe('PublicClient documentation navigation', () => {
         expect(latestProps().route.path).toBe('/en/changelog');
     });
 
-    it('preserves anonymous auth bootstrap, auth updates and subscription cleanup', async () => {
-        mocks.refreshSession.mockRejectedValueOnce(new Error('No public session'));
+    it.each(['empty session', 'failed refresh'] as const)('preserves guest bootstrap and subscription cleanup after %s', async outcome => {
+        if (outcome === 'empty session') mocks.refreshSession.mockResolvedValueOnce({});
+        else mocks.refreshSession.mockRejectedValueOnce(new Error('No public session'));
         const { unmount } = renderClient();
         await waitFor(() => expect(mocks.setAuthBootstrapped).toHaveBeenCalledWith(true));
-        expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
+        expect(mocks.refreshSession).toHaveBeenCalledExactlyOnceWith({ optionalSession: true });
         expect(mocks.restoreSession).not.toHaveBeenCalled();
         expect(screen.getByTestId('auth-state')).toHaveTextContent('false');
         act(() => { for (const listener of mocks.listeners) listener({ isAuthenticated: true }); });

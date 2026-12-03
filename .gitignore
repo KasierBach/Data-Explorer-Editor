@@ -25,6 +25,8 @@ mobile-audit/
 /docs/operations/*
 !/docs/operations/ci-cd.md
 !/docs/operations/docs-product-gaps.md
+!/docs/operations/ai-data-lifecycle.md
+!/docs/operations/service-reliability-and-restore.md
 /docs/roadmap/
 /docs/archive/local-notes/
 /plans/phase-1-implementation-plan.md

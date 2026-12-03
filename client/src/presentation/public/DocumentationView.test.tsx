@@ -16,6 +16,19 @@ function view(path: string, isAuthenticated = false) {
 }
 
 describe('DocumentationView catalog integration', () => {
+  it.each([
+    ['vi', 'AI là tính năng tùy chọn', 'Khi AI đang tắt', 'Hồ sơ → Cấu hình AI', 'Bật/Tắt AI', 'Ctrl/Cmd+I mở hoặc đóng bảng AI'],
+    ['en', 'AI is optional', 'With AI off', 'Profile → Configure AI', 'Toggle AI', 'Ctrl/Cmd+I opens or closes the AI panel'],
+  ] as const)('explains optional AI and where to manage it in %s', (lang, optional, manualWork, settings, toggle, panelShortcut) => {
+    const { container } = render(view(publicPath(lang, '/docs')));
+    expect(container).toHaveTextContent(optional);
+    expect(container).toHaveTextContent(manualWork);
+    expect(container).toHaveTextContent(settings);
+    expect(container).toHaveTextContent(toggle);
+    expect(container).toHaveTextContent(panelShortcut);
+    expect(container).not.toHaveTextContent(/AI-First/i);
+  });
+
   it.each(['vi', 'en'] as const)('keeps approved chrome, real content and edit/release links in %s', lang => {
     const { container } = render(view(publicPath(lang, '/docs/first-query')));
     expect(container.querySelector('.pe-doc-header')).toBeInTheDocument();

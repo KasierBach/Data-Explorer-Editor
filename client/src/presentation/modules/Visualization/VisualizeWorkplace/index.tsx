@@ -120,6 +120,7 @@ export const VisualizeWorkplace: React.FC = () => {
                 setCurveType={actions.setCurveType}
                 curveTypes={CURVE_TYPES}
                 options={options}
+                exportAllowed={state.exportAllowed}
                 handleExportPNG={actions.handleExportPNG}
                 handleExportCSV={actions.handleExportCSV}
                 chartData={state.chartData}

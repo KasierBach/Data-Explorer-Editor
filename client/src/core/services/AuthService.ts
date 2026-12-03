@@ -29,7 +29,7 @@ export class AuthService {
         return await apiService.post<AuthResponse>('/auth/exchange-oauth-code', { code }, {}, false);
     }
 
-    static async refreshSession(): Promise<AuthResponse> {
+    static async refreshSession({ optionalSession = false }: { optionalSession?: boolean } = {}): Promise<AuthResponse> {
         const { accessToken: token, user } = useAppStore.getState();
         const userKey = user?.id || user?.email || null;
         // StrictMode can start bootstrap twice while the same cookie is being rotated.
@@ -37,7 +37,8 @@ export class AuthService {
             return startupRefresh.request;
         }
 
-        const request = apiService.post<AuthResponse>('/auth/refresh', {}, {}, false).finally(() => {
+        const body = optionalSession ? { optionalSession } : {};
+        const request = apiService.post<AuthResponse>('/auth/refresh', body, {}, false).finally(() => {
             if (startupRefresh?.request === request) startupRefresh = undefined;
         });
         startupRefresh = { token, userKey, request };

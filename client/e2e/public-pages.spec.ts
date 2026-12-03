@@ -33,17 +33,19 @@ async function mockPublicNavigationSession(page: Page, authenticated = false) {
 
 async function expectPublicPageLinks(nav: Locator, lang: NavigationLanguage, currentPage: NavigationPage) {
   const links = nav.locator('.lp-header-link, .pe-nav-link');
-  await expect(links).toHaveCount(3);
-  await expect(links).toHaveText([...navigationLabels[lang]]);
-  expect(await links.evaluateAll(elements => elements.map(element => element.tagName))).toEqual(['A', 'A', 'A']);
-  await expect(nav.locator('.lp-header-link[aria-current="page"], .pe-nav-link[aria-current="page"]')).toHaveCount(1);
-  for (const [index, kind] of navigationPages.entries()) {
-    const link = links.nth(index);
-    await expect(link).toHaveAttribute('href', localizedNavigationPath(lang, navigationPaths[kind]));
-    await expect(link).not.toHaveAttribute('target', '_blank');
-    if (kind === currentPage) await expect(link).toHaveAttribute('aria-current', 'page');
-    else await expect(link).not.toHaveAttribute('aria-current', /.+/);
-  }
+  await expect.poll(() => links.evaluateAll(elements => elements.map(element => ({
+    text: (element.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    tag: element.tagName,
+    href: element.getAttribute('href'),
+    opensNewTab: element.getAttribute('target') === '_blank',
+    current: element.getAttribute('aria-current') ?? '',
+  })))).toEqual(navigationPages.map((kind, index) => ({
+    text: navigationLabels[lang][index],
+    tag: 'A',
+    href: localizedNavigationPath(lang, navigationPaths[kind]),
+    opensNewTab: false,
+    current: kind === currentPage ? 'page' : '',
+  })));
 }
 
 async function visiblePublicPageNavigation(page: Page, kind: NavigationPage) {
@@ -162,6 +164,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.locator('html')).toHaveClass(new RegExp(theme));
     await expect(page.locator('.landing-page')).toHaveAttribute('data-theme', theme);
     await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
+    await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
     const toggle = page.getByRole('button', { name: /^(Chuyển sang giao diện|Switch to)/ });
     await toggle.click();
     const other = theme === 'dark' ? 'light' : 'dark';
@@ -170,6 +173,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(await page.evaluate(() => localStorage.getItem('vite-ui-theme'))).toBe(theme);
     await page.reload();
     await expect(page.locator('.landing-page')).toHaveAttribute('data-theme', other);
+    await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
     await page.getByRole('button', { name: /^(Chuyển sang giao diện|Switch to)/ }).click();
     await expect(page.locator('.landing-page')).toHaveAttribute('data-theme', theme);
 
@@ -262,6 +266,7 @@ test('landing content stays visible without IntersectionObserver', async ({ page
 test('landing mobile menu restores focus on Escape and FAQ opens from the keyboard', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
   const menu = page.getByRole('button', { name: /^(Bật\/tắt menu|Toggle menu)$/ });
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
@@ -384,6 +389,7 @@ test('landing back-to-top respects a reduced-motion browser context', async ({ b
 
 test('landing image viewer preserves the full image, closes with Escape and restores focus', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
   const opener = page.locator('#demo a[href="/images/landing/workspace.webp"]');
   await opener.click();
   const viewer = page.getByRole('dialog', { name: /^(Giao diện sản phẩm|Product interface)$/ });
@@ -404,6 +410,7 @@ test('landing image viewer preserves the full image, closes with Escape and rest
 test('landing image viewer handles Escape without closing the open background mobile menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
   const menu = page.getByRole('button', { name: /^(Bật\/tắt menu|Toggle menu)$/ });
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
@@ -649,21 +656,38 @@ async function expectDocsTopic(page: Page, id: string, heading: string, lang: Na
   expect(topic).toBeDefined();
   const path = localizedNavigationPath(lang, `/docs/${id}`);
   await expect(page).toHaveURL(`http://127.0.0.1:4173${path}${suffix}`);
-  await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
-  await expect(page.locator('#root')).toHaveAttribute('data-public-path', path);
-  await expect(page.locator('.public-docs')).toHaveAttribute('data-enhanced', 'true');
-  await expect(page.locator('.public-docs')).toHaveAttribute('data-doc-page', id);
+  await expect.poll(() => page.evaluate(() => {
+    const attributes = (selector: string, name: string) =>
+      Array.from(document.querySelectorAll(selector), element => element.getAttribute(name));
+
+    return {
+      hydrated: attributes('#root', 'data-public-hydrated'),
+      publicPath: attributes('#root', 'data-public-path'),
+      enhanced: attributes('.public-docs', 'data-enhanced'),
+      docPage: attributes('.public-docs', 'data-doc-page'),
+      lang: document.documentElement.getAttribute('lang'),
+      title: document.title,
+      titleCount: document.querySelectorAll('title').length,
+      canonical: attributes('link[rel="canonical"]', 'href'),
+      description: attributes('meta[name="description"]', 'content'),
+      editLink: attributes('.pe-doc-footer a', 'href'),
+      currentTopic: attributes('.pe-doc-native-nav nav a[aria-current="page"]', 'href'),
+    };
+  })).toEqual({
+    hydrated: ['true'],
+    publicPath: [path],
+    enhanced: ['true'],
+    docPage: [id],
+    lang,
+    title: `${lang === 'vi' ? topic.title : topic.titleEn} | Data Explorer`,
+    titleCount: 1,
+    canonical: [`https://data-explorer-editor.vercel.app${path}`],
+    description: [lang === 'vi' ? topic.description : topic.descriptionEn],
+    editLink: [`https://github.com/KasierBach/Data-Explorer-Editor/edit/main/${topic.sourcePath}`],
+    currentTopic: [path],
+  });
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(heading);
-  await expect(page.locator('html')).toHaveAttribute('lang', lang);
-  await expect(page).toHaveTitle(`${lang === 'vi' ? topic.title : topic.titleEn} | Data Explorer`);
-  await expect(page.locator('title')).toHaveCount(1);
-  await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://data-explorer-editor.vercel.app${path}`);
-  await expect(page.locator('meta[name="description"]')).toHaveCount(1);
-  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', lang === 'vi' ? topic.description : topic.descriptionEn);
-  await expect(page.locator('.pe-doc-footer a')).toHaveAttribute('href', `https://github.com/KasierBach/Data-Explorer-Editor/edit/main/${topic.sourcePath}`);
-  await expect(page.locator('.pe-doc-native-nav nav a[aria-current="page"]')).toHaveAttribute('href', path);
   await expect(page.locator('.pe-doc-language').getByRole('link', { name: lang === 'en' ? 'EN' : 'VN', exact: true })).toHaveAttribute('aria-current', 'page');
 }
 
@@ -1006,11 +1030,20 @@ for (const lang of ['vi', 'en'] as const) {
     const assertLocation = async (kind: NavigationPage) => {
       const path = localizedNavigationPath(lang, navigationPaths[kind]);
       await expect(page).toHaveURL(`http://127.0.0.1:4173${path}`);
-      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      await page.waitForLoadState('load');
+      if (kind === 'landing') await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://data-explorer-editor.vercel.app${path === '/' ? '' : path}`);
-      await expect(page.locator('title')).toHaveCount(1);
-      await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+      await expect.poll(() => page.evaluate(() => ({
+        lang: document.documentElement.getAttribute('lang'),
+        canonical: Array.from(document.querySelectorAll('link[rel="canonical"]'), link => link.getAttribute('href')),
+        titles: document.querySelectorAll('title').length,
+        descriptions: document.querySelectorAll('meta[name="description"]').length,
+      }))).toEqual({
+        lang,
+        canonical: [`https://data-explorer-editor.vercel.app${path === '/' ? '' : path}`],
+        titles: 1,
+        descriptions: 1,
+      });
       await expectPublicPageLinks(await visiblePublicPageNavigation(page, kind), lang, kind);
     };
     await page.goto(localizedNavigationPath(lang, '/'));
@@ -1701,65 +1734,78 @@ test('Docs Knowledge Hub keeps decorative motion on hover and fixed discovery ta
   expect(await packet.evaluate(element => getComputedStyle(element).strokeDashoffset)).toBe(frozen);
 });
 
+async function openDesktopDocsFilter(page: Page, lang: 'vi' | 'en') {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mockPublicNavigationSession(page);
+  const path = localizedNavigationPath(lang, '/docs/first-query');
+  await page.goto(path);
+  await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
+  await expect(page.locator('.public-docs')).toHaveAttribute('data-enhanced', 'true');
+  await page.evaluate(() => document.fonts.ready);
+  const evidence = await docsNavigationEvidence(page);
+  const label = lang === 'vi' ? 'Bộ lọc' : 'Filter';
+  const topics = lang === 'vi' ? 'chủ đề' : 'topics';
+  const allTopics = lang === 'vi' ? 'Tất cả chủ đề' : 'All topics';
+  const includeLabel = lang === 'vi' ? 'Chỉ hiển thị' : 'Include only';
+  const excludeLabel = lang === 'vi' ? 'Loại trừ' : 'Exclude';
+  const clearLabel = lang === 'vi' ? 'Bỏ lọc' : 'Clear filter';
+  const connectionTitle = lang === 'vi' ? 'Kết nối' : 'Connections';
+  const header = page.locator('.pe-doc-header');
+  const tools = header.locator('.pe-doc-search-tools');
+  const wrapper = tools.locator('.pe-doc-search');
+  const input = tools.getByRole('combobox');
+  const filter = tools.locator('.pe-doc-filter');
+  const popover = page.locator('.pe-search-popover');
+  const status = popover.getByRole('status');
+  const menu = page.locator('.pe-doc-filter-menu');
+  const catalog = menu.getByRole('group', { name: lang === 'vi' ? 'Nhóm tài liệu' : 'Documentation groups', exact: true });
+  const modes = menu.getByRole('group', { name: lang === 'vi' ? 'Cách lọc' : 'Filter mode', exact: true });
+  const clearFilter = menu.getByRole('menuitem', { name: clearLabel, exact: true });
+  const include = modes.getByRole('menuitemradio', { name: includeLabel, exact: true });
+  const exclude = modes.getByRole('menuitemradio', { name: excludeLabel, exact: true });
+  const connections = catalog.getByRole('menuitemradio', { name: new RegExp(`^${connectionTitle}`) });
+  const choices = catalog.getByRole('menuitemradio');
+  const heading = page.getByRole('heading', { level: 1 });
+  const headingText = (await heading.textContent())!;
+  const headerHeight = (await header.boundingBox())!.height;
+  const sidebar = page.locator('.pe-doc-sidebar .doc-sidebar-nav');
+  const native = page.locator('.pe-doc-native-nav nav');
+  const sidebarHrefs = await sidebar.locator('a[href]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
+  const nativeHrefs = await native.locator('a[href]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
+  await expect(sidebar.locator('a[href]')).toHaveCount(43);
+  await expect(native.locator('a[href]')).toHaveCount(43);
+  await expect(filter).toBeVisible();
+  await expect(filter).toHaveAccessibleName(label);
+  await expect(filter.locator('.pe-filter-label-desktop')).toBeVisible();
+  await expect(filter.locator('.pe-filter-label-desktop')).toHaveText(label);
+  const [toolsBox, wrapperBox, inputBox, filterBox] = await Promise.all([tools.boundingBox(), wrapper.boundingBox(), input.boundingBox(), filter.boundingBox()]);
+  expect(toolsBox!.width).toBeLessThanOrEqual(472);
+  expect(wrapperBox!.width).toBeLessThanOrEqual(360);
+  expect(inputBox!.width).toBeGreaterThanOrEqual(44);
+  expect(inputBox!.width).toBeLessThan(wrapperBox!.width);
+  expect(inputBox!.height).toBeGreaterThanOrEqual(44);
+  expect(filterBox!.width).toBeGreaterThanOrEqual(44);
+  expect(filterBox!.height).toBeGreaterThanOrEqual(44);
+  expect(wrapperBox!.x + wrapperBox!.width).toBeLessThanOrEqual(filterBox!.x);
+  await expectHeaderControlsNotOverlapping(header, true);
+  await input.click();
+  await expect(input).toHaveValue('');
+  await expect(page.getByRole('option')).toHaveCount(8);
+  await expect(status).toHaveText(`8/43 ${topics}`);
+  const options = page.getByRole('listbox').getByRole('option');
+  return {
+    filter, menu, header, popover, input, catalog, modes, choices, includeLabel, excludeLabel, include, exclude,
+    clearFilter, allTopics, topics, label, connections, connectionTitle, options, path, heading, headingText, status,
+    filterBox, headerHeight, evidence, sidebar, sidebarHrefs, native, nativeHrefs,
+  };
+}
+
 for (const lang of ['vi', 'en'] as const) {
-  test(`Docs real group filter ${lang} includes/excludes topics, caps desktop tools and keeps the article and topic navigation intact`, async ({ page }) => {
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await mockPublicNavigationSession(page);
-    const path = localizedNavigationPath(lang, '/docs/first-query');
-    await page.goto(path);
-    await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
-    await expect(page.locator('.public-docs')).toHaveAttribute('data-enhanced', 'true');
-    await page.evaluate(() => document.fonts.ready);
-    const evidence = await docsNavigationEvidence(page);
-    const label = lang === 'vi' ? 'Bộ lọc' : 'Filter';
-    const topics = lang === 'vi' ? 'chủ đề' : 'topics';
-    const allTopics = lang === 'vi' ? 'Tất cả chủ đề' : 'All topics';
-    const includeLabel = lang === 'vi' ? 'Chỉ hiển thị' : 'Include only';
-    const excludeLabel = lang === 'vi' ? 'Loại trừ' : 'Exclude';
-    const clearLabel = lang === 'vi' ? 'Bỏ lọc' : 'Clear filter';
-    const connectionTitle = lang === 'vi' ? 'Kết nối' : 'Connections';
-    const header = page.locator('.pe-doc-header');
-    const tools = header.locator('.pe-doc-search-tools');
-    const wrapper = tools.locator('.pe-doc-search');
-    const input = tools.getByRole('combobox');
-    const filter = tools.locator('.pe-doc-filter');
-    const popover = page.locator('.pe-search-popover');
-    const status = popover.getByRole('status');
-    const menu = page.locator('.pe-doc-filter-menu');
-    const catalog = menu.getByRole('group', { name: lang === 'vi' ? 'Nhóm tài liệu' : 'Documentation groups', exact: true });
-    const modes = menu.getByRole('group', { name: lang === 'vi' ? 'Cách lọc' : 'Filter mode', exact: true });
-    const clearFilter = menu.getByRole('menuitem', { name: clearLabel, exact: true });
-    const include = modes.getByRole('menuitemradio', { name: includeLabel, exact: true });
-    const exclude = modes.getByRole('menuitemradio', { name: excludeLabel, exact: true });
-    const connections = catalog.getByRole('menuitemradio', { name: new RegExp(`^${connectionTitle}`) });
-    const choices = catalog.getByRole('menuitemradio');
-    const heading = page.getByRole('heading', { level: 1 });
-    const headingText = (await heading.textContent())!;
-    const headerHeight = (await header.boundingBox())!.height;
-    const sidebar = page.locator('.pe-doc-sidebar .doc-sidebar-nav');
-    const native = page.locator('.pe-doc-native-nav nav');
-    const sidebarHrefs = await sidebar.locator('a[href]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
-    const nativeHrefs = await native.locator('a[href]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
-    await expect(sidebar.locator('a[href]')).toHaveCount(43);
-    await expect(native.locator('a[href]')).toHaveCount(43);
-    await expect(filter).toBeVisible();
-    await expect(filter).toHaveAccessibleName(label);
-    await expect(filter.locator('.pe-filter-label-desktop')).toBeVisible();
-    await expect(filter.locator('.pe-filter-label-desktop')).toHaveText(label);
-    const [toolsBox, wrapperBox, inputBox, filterBox] = await Promise.all([tools.boundingBox(), wrapper.boundingBox(), input.boundingBox(), filter.boundingBox()]);
-    expect(toolsBox!.width).toBeLessThanOrEqual(472);
-    expect(wrapperBox!.width).toBeLessThanOrEqual(360);
-    expect(inputBox!.width).toBeGreaterThanOrEqual(44);
-    expect(inputBox!.width).toBeLessThan(wrapperBox!.width);
-    expect(inputBox!.height).toBeGreaterThanOrEqual(44);
-    expect(filterBox!.width).toBeGreaterThanOrEqual(44);
-    expect(filterBox!.height).toBeGreaterThanOrEqual(44);
-    expect(wrapperBox!.x + wrapperBox!.width).toBeLessThanOrEqual(filterBox!.x);
-    await expectHeaderControlsNotOverlapping(header, true);
-    await input.click();
-    await expect(input).toHaveValue('');
-    await expect(page.getByRole('option')).toHaveCount(8);
-    await expect(status).toHaveText(`8/43 ${topics}`);
+  test(`Docs real group filter ${lang} includes topics and checks desktop geometry`, async ({ page }) => {
+    const {
+      filter, menu, header, popover, input, catalog, modes, choices, includeLabel, excludeLabel, include,
+      exclude, clearFilter, allTopics, topics, label, connections, connectionTitle, options, path, heading, headingText, status,
+    } = await openDesktopDocsFilter(page, lang);
     await filter.click();
     await expect(menu).toBeVisible();
     await expect(menu).toHaveAttribute('role', 'menu');
@@ -1823,7 +1869,6 @@ for (const lang of ['vi', 'en'] as const) {
     await expect(status).toHaveText(`8/9 ${topics}`);
     await expect(popover).toContainText(`${includeLabel} · ${connectionTitle}`);
     const connectionTopics = DOCS_CATALOG.find(group => group.id === 'connections')!.items;
-    const options = page.getByRole('listbox').getByRole('option');
     await expect(options).toHaveCount(8);
     await expect.poll(() => options.evaluateAll(elements => elements.map(element => ({ tagName: element.tagName, href: element.getAttribute('href') })))).toEqual(
       connectionTopics.slice(0, 8).map(topic => ({ tagName: 'A', href: localizedNavigationPath(lang, `/docs/${topic.id}`) })),
@@ -1855,7 +1900,13 @@ for (const lang of ['vi', 'en'] as const) {
     await expect(status).toHaveText(`8/43 ${topics}`);
     await expect(page.getByRole('option')).toHaveCount(8);
     await expect(popover.getByRole('button', { name: lang === 'vi' ? 'Đặt lại bộ lọc' : 'Reset filter', exact: true })).toHaveCount(0);
+  });
 
+  test(`Docs real group filter ${lang} excludes topics and preserves the active search`, async ({ page }) => {
+    const {
+      filter, menu, input, options, include, connections, exclude, label, excludeLabel, connectionTitle,
+      includeLabel, popover, catalog, modes, clearFilter, choices, topics, status,
+    } = await openDesktopDocsFilter(page, lang);
     await filter.click();
     await expect(include).toHaveAttribute('aria-checked', 'true');
     await connections.click();
@@ -1943,6 +1994,16 @@ for (const lang of ['vi', 'en'] as const) {
     await expect(options).toHaveAttribute('href', localizedNavigationPath(lang, '/docs/postgres'));
     await expect(options).toHaveAttribute('aria-selected', 'true');
     await expect(input).toHaveAttribute('aria-activedescendant', (await options.getAttribute('id'))!);
+  });
+
+  test(`Docs real group filter ${lang} resets the filter and preserves article navigation`, async ({ page }) => {
+    const {
+      input, filter, options, include, connections, exclude, popover, label, catalog, modes, choices, menu, topics,
+      status, clearFilter, filterBox, header, headerHeight, evidence, path, heading, headingText, sidebar, sidebarHrefs, native, nativeHrefs,
+    } = await openDesktopDocsFilter(page, lang);
+    await input.fill('postgres');
+    await expect(options).toHaveCount(1);
+    await expect(options).toHaveAttribute('href', localizedNavigationPath(lang, '/docs/postgres'));
     await filter.click();
     await expect(clearFilter).toHaveAttribute('aria-disabled', 'true');
     await expect(choices.first()).toHaveAttribute('aria-checked', 'true');
@@ -2404,7 +2465,7 @@ for (const lang of ['vi', 'en'] as const) {
       await expect(installation).toHaveAttribute('href', localizedNavigationPath(lang, '/docs/installation'));
       await installation.click();
       await expect(page).toHaveURL(`http://127.0.0.1:4173${localizedNavigationPath(lang, '/docs/installation')}`);
-      await page.waitForLoadState('domcontentloaded');
+      await page.waitForLoadState('load');
       await expect(page.getByRole('heading', { level: 1 })).toContainText(lang === 'vi' ? 'Cài đặt' : 'Installation');
       await visiblePublicPageNavigation(page, 'docs');
       await expect(page.locator('.pe-doc-explore')).toHaveAttribute('open', '');
@@ -2834,8 +2895,13 @@ test.describe('Frontend startup and result recovery', () => {
     await expectRecoveryDraft(page);
 
     await page.unroute(chunk);
+    const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: 'Reload page' }).click();
+    await reloaded;
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    const workspace = page.locator('#main-content');
+    await expect(workspace).toBeVisible();
+    await workspace.locator('.monaco-editor').waitFor({ state: 'visible' });
     await expect(page.getByRole('button', { name: /^(Run|Execute)$/ }).first()).toBeVisible();
     await expectRecoveryDraft(page);
     expect(documents).toBe(2);

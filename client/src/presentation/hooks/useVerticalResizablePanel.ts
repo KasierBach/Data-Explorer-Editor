@@ -1,10 +1,21 @@
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo, type RefObject } from 'react';
 
 interface UseVerticalResizablePanelOptions {
     initialHeight: number;
     minHeight: number;
     maxHeight?: number;
+    containerRef?: RefObject<HTMLDivElement | null>;
     onHeightChange?: (height: number) => void;
+}
+
+function getClientY(event: MouseEvent | PointerEvent | TouchEvent) {
+    if ('touches' in event && event.touches.length > 0) {
+        return event.touches[0].clientY;
+    }
+    if ('changedTouches' in event && event.changedTouches.length > 0) {
+        return event.changedTouches[0].clientY;
+    }
+    return (event as MouseEvent | PointerEvent).clientY;
 }
 
 /**
@@ -15,67 +26,70 @@ export function useVerticalResizablePanel({
     initialHeight,
     minHeight,
     maxHeight,
+    containerRef,
     onHeightChange
 }: UseVerticalResizablePanelOptions) {
     const [isDragging, setIsDragging] = useState(false);
     const [height, setHeight] = useState(initialHeight);
+    const [availableHeight, setAvailableHeight] = useState(() => typeof window === 'undefined' ? initialHeight : window.innerHeight);
 
     const isDraggingRef = useRef(false);
-    const minHeightRef = useRef(minHeight);
-    const maxHeightRef = useRef(maxHeight);
+    const dragOriginRef = useRef<{ y: number; height: number } | null>(null);
 
     useEffect(() => {
-        minHeightRef.current = minHeight;
-        maxHeightRef.current = maxHeight;
-    }, [minHeight, maxHeight]);
+        const container = containerRef?.current;
+        const measure = () => {
+            const nextHeight = container?.clientHeight ?? window.innerHeight;
+            if (nextHeight > 0) setAvailableHeight(nextHeight);
+        };
+        measure();
+        window.addEventListener('resize', measure);
+        const observer = container && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+        if (observer && container) observer.observe(container);
+        return () => {
+            window.removeEventListener('resize', measure);
+            observer?.disconnect();
+        };
+    }, [containerRef]);
+
+    const maximum = maxHeight !== undefined
+        ? Math.floor(maxHeight <= 1 ? availableHeight * maxHeight : maxHeight)
+        : availableHeight;
+    const minimum = Math.min(minHeight, maximum);
+    const clampHeight = useCallback((next: number) => Math.min(maximum, Math.max(minimum, next)), [maximum, minimum]);
+    const visibleHeight = containerRef ? clampHeight(height) : height;
+    const resizeTo = useCallback((next: number | ((current: number) => number)) => {
+        setHeight(current => clampHeight(typeof next === 'function' ? next(clampHeight(current)) : next));
+    }, [clampHeight]);
 
     const startResizing = useCallback((e: React.MouseEvent | React.PointerEvent | React.TouchEvent) => {
         e.preventDefault();
         e.stopPropagation();
         isDraggingRef.current = true;
+        if (containerRef) dragOriginRef.current = { y: getClientY(e.nativeEvent), height: visibleHeight };
         setIsDragging(true);
         document.body.style.cursor = 'row-resize';
         document.body.style.userSelect = 'none';
         document.body.style.touchAction = 'none';
-    }, []);
+    }, [containerRef, visibleHeight]);
 
     const stopResizing = useCallback(() => {
         if (!isDraggingRef.current) return;
         isDraggingRef.current = false;
+        dragOriginRef.current = null;
         setIsDragging(false);
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
         document.body.style.touchAction = '';
     }, []);
 
-    const getClientY = (event: MouseEvent | PointerEvent | TouchEvent) => {
-        if ('touches' in event && event.touches.length > 0) {
-            return event.touches[0].clientY;
-        }
-        if ('changedTouches' in event && event.changedTouches.length > 0) {
-            return event.changedTouches[0].clientY;
-        }
-        return (event as MouseEvent | PointerEvent).clientY;
-    };
-
     const resize = useCallback((e: MouseEvent | PointerEvent | TouchEvent) => {
         if (!isDraggingRef.current) return;
 
-        // In a vertical split where this panel is at the bottom, 
-        // the height is the distance from the bottom of the viewport.
-        let newHeight = window.innerHeight - getClientY(e);
-
-        newHeight = Math.max(minHeightRef.current, newHeight);
-
-        if (maxHeightRef.current) {
-            const absoluteMaxHeight = maxHeightRef.current <= 1
-                ? window.innerHeight * maxHeightRef.current
-                : maxHeightRef.current;
-            newHeight = Math.min(newHeight, absoluteMaxHeight);
-        }
-
-        setHeight(newHeight);
-    }, []);
+        const y = getClientY(e);
+        const origin = dragOriginRef.current;
+        resizeTo(origin ? origin.height + origin.y - y : window.innerHeight - y);
+    }, [resizeTo]);
 
     useEffect(() => {
         const handleTouchMove = (event: TouchEvent) => {
@@ -117,9 +131,11 @@ export function useVerticalResizablePanel({
     }, [isDragging, height]);
 
     return useMemo(() => ({
-        height,
+        height: visibleHeight,
         setHeight,
+        resizeTo,
+        maxHeight: maximum,
         isDragging,
         startResizing
-    }), [height, isDragging, startResizing]);
+    }), [visibleHeight, resizeTo, maximum, isDragging, startResizing]);
 }

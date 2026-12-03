@@ -113,6 +113,7 @@ for (const route of ['/sql-explorer', '/nosql-explorer'] as const) {
       await page.setViewportSize(viewport);
       await seedPersistedWorkspace(page, { tabs: [], activeTabId: null, nosqlActiveCollection: null, isSidebarOpen: false, isAiPanelOpen: false });
       await page.goto(route);
+      await page.getByRole('main').waitFor({ state: 'visible' });
       const control = page.locator('main [data-appearance="pill"]');
       await expect(control).toBeVisible();
       await expectTouchTargets(control.getByRole('button'));

@@ -410,8 +410,8 @@ test('CI inherits all four unchanged browser projects, default safety settings a
   const expected = [
     ['chromium', 'Desktop Chrome', 'testIgnore', '/mobile-workspace\\.spec\\.ts/'],
     ['firefox', 'Desktop Firefox', 'testIgnore', '/mobile-workspace\\.spec\\.ts/'],
-    ['mobile-chrome', 'Pixel 7', 'testMatch', '/(?:mobile-workspace|public-pages)\\.spec\\.ts/'],
-    ['mobile-webkit', 'iPhone 13', 'testMatch', '/(?:mobile-workspace|public-pages)\\.spec\\.ts/'],
+    ['mobile-chrome', 'Pixel 7', 'testMatch', '/(?:mobile-workspace|public-pages|schema-keyboard-de10)\\.spec\\.ts/'],
+    ['mobile-webkit', 'iPhone 13', 'testMatch', '/(?:mobile-workspace|public-pages|schema-keyboard-de10)\\.spec\\.ts/'],
   ];
   assert.equal(projects.length, expected.length);
   projects.forEach((project, index) => {

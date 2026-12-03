@@ -18,8 +18,8 @@ export function ExportSection({ lang }: Props) {
                         {
                             format: 'CSV',
                             desc: t
-                                ? 'Có header cột và dữ liệu trang đã tải/sau lọc cục bộ. Có thể mở bằng spreadsheet, nhưng đây là CSV text, không phải file Excel XLSX.'
-                                : 'Includes headers and loaded/locally filtered page rows. A spreadsheet can open it, but this is CSV text, not an Excel XLSX file.',
+                                ? 'Có header cột và dữ liệu trang đã tải/sau lọc cục bộ. Có thể mở bằng spreadsheet, nhưng đây là CSV text, không phải file Excel XLSX. Số âm giữ dạng số. Khi nhập lại qua trình đọc CSV của ứng dụng, null và chuỗi rỗng đều thành ô trống.'
+                                : 'Includes headers and loaded/locally filtered page rows. A spreadsheet can open it, but this is CSV text, not an Excel XLSX file. Negative numbers keep their numeric representation. The app’s CSV importer reads both null and empty strings as empty cells.',
                             example: 'id,name\n1,Alex Chen\n2,Sarah Miller',
                             filename: 'users_export.csv',
                         },
@@ -82,8 +82,8 @@ export function ExportSection({ lang }: Props) {
             </Callout>
             <Callout type="info">
                 <p className="text-sm">{t
-                    ? 'allowImportExport không phải chặn dữ liệu rời hệ thống: download được tạo từ dữ liệu đã nằm trong trình duyệt và không gọi endpoint export được bảo vệ. Dùng chính sách truy cập và phân phối dữ liệu phù hợp; kiểm tra SQL INSERT trước khi chạy ở database khác.'
-                    : 'allowImportExport is not an egress block: downloads are built from data already in the browser and do not call a guarded export endpoint. Apply suitable access/data-distribution policies, and review SQL INSERT output before running it in another database.'}</p>
+                    ? 'Bật allowImportExport trên kết nối cho các thao tác tải và xuất có sẵn. Read Only vô hiệu hóa các thao tác này. File được tạo từ dữ liệu trang đã trả về trong trình duyệt. Dùng chính sách truy cập và phân phối dữ liệu phù hợp; kiểm tra SQL INSERT trước khi chạy ở database khác.'
+                    : 'Enable allowImportExport on the connection to use built-in download and export actions. Read Only disables those actions. Files are generated in the browser from the returned page. Apply suitable access/data-distribution policies, and review SQL INSERT output before running it in another database.'}</p>
             </Callout>
             <Prose>
                 <a href={publicPath(lang, '/docs/data-migration')}>{t ? 'Workflow chuyển dữ liệu có giới hạn' : 'Bounded data migration workflow'}</a>{' · '}

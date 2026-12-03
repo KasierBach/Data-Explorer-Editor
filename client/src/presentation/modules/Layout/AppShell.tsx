@@ -34,13 +34,26 @@ export function AppShell() {
     });
 
     const { isActualMobile, isCompactMobileLayout, isSmallMobile, isLandscapeMobile } = useResponsiveLayoutMode();
+    const sidebarRef = React.useRef<HTMLElement>(null);
+    const mainRef = React.useRef<HTMLElement>(null);
+    const explorerButtonRef = React.useRef<HTMLButtonElement>(null);
 
     const handleToggleSidebar = React.useCallback(() => {
         if (isCompactMobileLayout && !isSidebarOpen) {
             setAiPanelOpen(false);
+            requestAnimationFrame(() => {
+                const sidebar = sidebarRef.current;
+                (sidebar?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? sidebar)?.focus();
+            });
         }
         setSidebarOpen(!isSidebarOpen);
     }, [isCompactMobileLayout, isSidebarOpen, setAiPanelOpen, setSidebarOpen]);
+
+    const handleKeyboardOpenTable = React.useCallback(() => {
+        if (!isCompactMobileLayout) return;
+        setSidebarOpen(false);
+        requestAnimationFrame(() => mainRef.current?.focus());
+    }, [isCompactMobileLayout, setSidebarOpen]);
 
     const handleToggleAiPanel = React.useCallback(() => {
         if (isCompactMobileLayout && !isAiPanelOpen) {
@@ -183,6 +196,18 @@ export function AppShell() {
 
                 {/* Left Sidebar */}
                 <aside
+                    ref={sidebarRef}
+                    tabIndex={-1}
+                    inert={!isSidebarOpen}
+                    aria-hidden={!isSidebarOpen || undefined}
+                    onKeyDown={(event) => {
+                        if (!isCompactMobileLayout || event.key !== 'Escape' || event.defaultPrevented
+                            || !event.currentTarget.contains(event.target as Node)) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setSidebarOpen(false);
+                        explorerButtonRef.current?.focus();
+                    }}
                     style={{
                         width: isSidebarOpen ? `${leftPanel.width}px` : '0px',
                         zIndex: isCompactMobileLayout ? 50 : 10
@@ -196,7 +221,7 @@ export function AppShell() {
                     )}
                 >
                     <div style={{ width: `${leftPanel.width}px` }} className="h-full">
-                        <ExplorerSidebar />
+                        <ExplorerSidebar onKeyboardOpenTable={handleKeyboardOpenTable} />
                     </div>
                 </aside>
 
@@ -220,7 +245,13 @@ export function AppShell() {
                 )}
 
                 {/* Main Content */}
-                <main className="flex-1 h-full min-w-0 bg-background relative z-10 flex-shrink flex-grow">
+                <main
+                    ref={mainRef}
+                    tabIndex={-1}
+                    inert={isCompactMobileLayout && isSidebarOpen}
+                    aria-hidden={isCompactMobileLayout && isSidebarOpen || undefined}
+                    className="flex-1 h-full min-w-0 bg-background relative z-10 flex-shrink flex-grow"
+                >
                     <MainContent />
                     {anyDragging && <div className="absolute inset-0 z-20" />}
                 </main>
@@ -278,6 +309,7 @@ export function AppShell() {
 
             {isActualMobile && (
                 <MobileWorkspaceBar
+                    sidebarButtonRef={explorerButtonRef}
                     sidebarOpen={isSidebarOpen}
                     aiOpen={isAiPanelOpen}
                     desktopModeOnMobile={isDesktopModeOnMobile}

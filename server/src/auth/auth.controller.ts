@@ -24,6 +24,7 @@ import { Throttle } from '@nestjs/throttler';
 import { ExchangeOauthCodeDto } from './dto/exchange-oauth-code.dto';
 import { TokenService } from './token.service';
 import {
+  extractCookie,
   extractRefreshTokenCookie,
   getClearedRefreshTokenCookieOptions,
   REFRESH_TOKEN_COOKIE,
@@ -164,8 +165,18 @@ export class AuthController {
   async refresh(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
+    @Body('optionalSession') optionalSession?: unknown,
   ) {
     const refreshToken = extractRefreshTokenCookie(req);
+    // An absent cookie is a normal guest state on public pages.
+    if (
+      optionalSession === true &&
+      refreshToken === undefined &&
+      extractCookie(req, REFRESH_TOKEN_COOKIE) === undefined
+    ) {
+      return {};
+    }
+
     const session = await this.authService.refreshSession(
       refreshToken,
       resolveRequestLanguage(req.headers['accept-language']),

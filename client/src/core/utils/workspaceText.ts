@@ -332,7 +332,7 @@ const workspaceText = {
                 },
                 nosql: {
                     title: 'Chưa có kết nối NoSQL',
-                    description: 'Thêm kết nối MongoDB hoặc Redis để bắt đầu trực quan hóa.',
+                    description: 'Thêm kết nối MongoDB hoặc Atlas để bắt đầu trực quan hóa.',
                 },
             },
             selectConnection: {
@@ -379,6 +379,7 @@ const workspaceText = {
             deleteConnectionFallback: 'Lỗi khi xóa kết nối',
             selectInstance: 'Chọn cơ sở dữ liệu',
             noSqlInstances: 'Cơ sở dữ liệu NoSQL',
+            redisWorkspaceUnavailable: 'Chưa có workspace Redis',
             sqlInstances: 'Cơ sở dữ liệu SQL',
             availableInstances: 'Cơ sở dữ liệu hiện có',
             provisionServer: 'Thêm máy chủ mới',
@@ -388,7 +389,7 @@ const workspaceText = {
         },
         noSqlSidebar: {
             searchPlaceholder: 'Tìm document/collection...',
-            onlySupports: 'Không gian NoSQL chỉ hỗ trợ kết nối MongoDB hoặc Redis.',
+            onlySupports: 'Không gian NoSQL hỗ trợ kết nối MongoDB và Atlas.',
             currentSelection: (type: string) => `Bạn đang chọn: ${type}`,
             scanningBson: 'Đang quét BSON',
             noCollectionsFound: 'Không tìm thấy collection',
@@ -409,7 +410,7 @@ const workspaceText = {
             treeDescription: 'Giữ nguyên cấu trúc BSON/JSON để kiểm tra document thật.',
             docsLabel: 'tài liệu',
             waitingTitle: 'NoSQL workspace đang chờ kết nối phù hợp...',
-            waitingDescription: 'Bạn đang chọn một kết nối SQL. Hãy chọn MongoDB hoặc Redis ở sidebar để mở NoSQL Studio.',
+            waitingDescription: 'Chọn MongoDB hoặc Atlas trong thanh bên để mở NoSQL Studio.',
             guardrailsTitle: 'Guardrails NoSQL',
             closeCollection: 'Đóng collection',
             aggregationBuilder: 'Trình dựng Aggregation Pipeline',
@@ -450,6 +451,9 @@ const workspaceText = {
             noMessages: 'Không có thông báo nào.',
         },
         queryEditor: {
+            formatRequiresConnection: 'Chọn kết nối SQL trước khi định dạng.',
+            formatUnsupported: 'Chưa hỗ trợ định dạng SQL cho kết nối này.',
+            formatFailed: 'Không thể định dạng SQL. Bản nháp vẫn giữ nguyên.',
             explainPrompt: 'Giải thích câu SQL này theo đúng thứ tự thực thi. Không sinh SQL mới. Trả lời bằng markdown với các phần: Tóm tắt tổng thể, Giải thích từng bước, và Lưu ý/rủi ro nếu có. Nếu là nhiều statement, hãy giải thích lần lượt từng statement.',
             readOnlyGuardrail: 'Kết nối đang ở chế độ chỉ đọc',
             executionDisabledGuardrail: 'đã tắt chạy truy vấn',
@@ -819,11 +823,11 @@ const workspaceText = {
         },
         pricingSection: {
             title: 'Giá rõ ràng cho database workspace',
-            description: 'Thanh toán bằng VND qua MoMo và ZaloPay. Giá USD chỉ dùng để tham khảo.',
+            description: 'Xem thời hạn và giá Pro bằng VND. Giá USD chỉ dùng để tham khảo.',
             bestValue: 'Đáng giá nhất',
             openWorkspace: 'Mở workspace',
-            upgradeInProfile: 'Nâng cấp trong hồ sơ',
-            footerNote: 'MoMo và ZaloPay chỉ kích hoạt Pro sau khi webhook từ nhà cung cấp xác nhận thành công.',
+            upgradeInProfile: 'Kiểm tra Pro trong hồ sơ',
+            footerNote: 'Hồ sơ hiển thị phương thức thanh toán hiện có. Pro chỉ kích hoạt sau khi nhà cung cấp xác nhận thanh toán.',
         },
         landingImages: {
             heroWorkspace: 'Workspace Data Explorer đang chạy query JOIN giữa hai bảng',
@@ -1290,7 +1294,7 @@ const workspaceText = {
                 },
                 nosql: {
                     title: 'No NoSQL Connections',
-                    description: 'Add a MongoDB or Redis connection to start visualizing.',
+                    description: 'Add a MongoDB or Atlas connection to start visualizing.',
                 },
             },
             selectConnection: {
@@ -1337,6 +1341,7 @@ const workspaceText = {
             deleteConnectionFallback: 'Error deleting connection',
             selectInstance: 'Select Instance',
             noSqlInstances: 'NoSQL Instances',
+            redisWorkspaceUnavailable: 'Redis workspace unavailable',
             sqlInstances: 'SQL Instances',
             availableInstances: 'Available Instances',
             provisionServer: 'Provision New Server',
@@ -1346,7 +1351,7 @@ const workspaceText = {
         },
         noSqlSidebar: {
             searchPlaceholder: 'Find document/collection...',
-            onlySupports: 'The NoSQL workspace only supports MongoDB or Redis connections.',
+            onlySupports: 'The NoSQL workspace supports MongoDB and Atlas connections.',
             currentSelection: (type: string) => `Current selection: ${type}`,
             scanningBson: 'Scanning BSON',
             noCollectionsFound: 'No collections found',
@@ -1367,7 +1372,7 @@ const workspaceText = {
             treeDescription: 'Preserve BSON/JSON structure so you can inspect the real document shape.',
             docsLabel: 'docs',
             waitingTitle: 'Waiting for a NoSQL connection...',
-            waitingDescription: 'You are currently selecting a relational connection. Choose MongoDB or Redis from the sidebar to open the NoSQL Studio.',
+            waitingDescription: 'Choose MongoDB or Atlas in the sidebar to open NoSQL Studio.',
             guardrailsTitle: 'NoSQL guardrails',
             closeCollection: 'Close collection',
             aggregationBuilder: 'Aggregation Pipeline Builder',
@@ -1408,6 +1413,9 @@ const workspaceText = {
             noMessages: 'No messages to display.',
         },
         queryEditor: {
+            formatRequiresConnection: 'Select a SQL connection before formatting.',
+            formatUnsupported: 'SQL formatting is unavailable for this connection.',
+            formatFailed: 'Could not format SQL. Your draft is unchanged.',
             explainPrompt: 'Explain this SQL in execution order. Do not generate new SQL. Return markdown with sections for overall summary, step-by-step explanation, and important notes or risks. If this is a multi-statement script, explain each statement in order.',
             readOnlyGuardrail: 'Connection is read-only',
             executionDisabledGuardrail: 'query execution is disabled',
@@ -1777,11 +1785,11 @@ const workspaceText = {
         },
         pricingSection: {
             title: 'Clear pricing for a database workspace',
-            description: 'Pay in VND through MoMo and ZaloPay. USD prices are reference copy only.',
+            description: 'See Pro durations and prices in VND. USD prices are for reference.',
             bestValue: 'Best value',
             openWorkspace: 'Open workspace',
-            upgradeInProfile: 'Upgrade in profile',
-            footerNote: 'MoMo and ZaloPay checkout activates Pro only after a confirmed provider webhook.',
+            upgradeInProfile: 'Check Pro in profile',
+            footerNote: 'Your profile shows available payment methods. MoMo and ZaloPay purchases activate Pro after provider confirmation.',
         },
         landingImages: {
             heroWorkspace: 'Data Explorer workspace running a JOIN query across two tables',

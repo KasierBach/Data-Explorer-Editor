@@ -23,10 +23,14 @@ export interface MigrationConnection {
   username?: string | null;
   password?: string;
   database?: string | null;
+  tls?: boolean;
 }
 
 export type MigrationEndpointSnapshot = Readonly<
-  Pick<MigrationConnection, 'id' | 'type' | 'host' | 'port' | 'database'>
+  Pick<
+    MigrationConnection,
+    'id' | 'type' | 'host' | 'port' | 'database' | 'tls'
+  >
 >;
 
 export interface MigrationEndpointSnapshots {
@@ -49,6 +53,8 @@ export interface MigrationJob {
   stage: MigrationStage;
   processedRows: number;
   batchesProcessed: number;
+  /** Maximum additional rows whose write was not confirmed. Null means no recorded bound. */
+  unconfirmedRows?: number | null;
   error?: string;
 }
 

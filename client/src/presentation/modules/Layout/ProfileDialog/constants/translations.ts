@@ -45,6 +45,15 @@ export const translations = {
             ai: 'Cấu hình AI',
             advanced: 'Cài đặt nâng cao'
         },
+        billingAvailability: {
+            chargedInVnd: 'Các khoản thanh toán được tính bằng VND.',
+            checkPro: 'Kiểm tra phương thức thanh toán cho thời hạn Pro.',
+            loading: 'Đang kiểm tra phương thức thanh toán…',
+            error: 'Chưa kiểm tra được phương thức thanh toán. Dùng nút làm mới để thử lại.',
+            unavailable: 'Hiện chưa có phương thức thanh toán cho các gói Pro.',
+            planUnavailable: 'Gói này hiện chưa có phương thức thanh toán.',
+            activation: 'Pro chỉ kích hoạt sau khi nhà cung cấp xác nhận thanh toán.',
+        },
         profile_subtitle: 'Đây là cách người khác sẽ thấy bạn trên trang web.',
         avatar_label: 'Ảnh đại diện',
         change_avatar: 'Đổi ảnh đại diện',
@@ -163,6 +172,15 @@ export const translations = {
             security: 'Security',
             ai: 'Configure AI',
             advanced: 'Advanced Settings'
+        },
+        billingAvailability: {
+            chargedInVnd: 'Payments are charged in VND.',
+            checkPro: 'Check payment methods for Pro access.',
+            loading: 'Checking payment methods…',
+            error: 'Could not check payment methods. Use Refresh to try again.',
+            unavailable: 'No payment methods are currently available for Pro plans.',
+            planUnavailable: 'This plan has no available payment methods.',
+            activation: 'Pro activates after the payment provider confirms payment.',
         },
         profile_subtitle: 'This is how others will see you on the site.',
         avatar_label: 'Avatar',

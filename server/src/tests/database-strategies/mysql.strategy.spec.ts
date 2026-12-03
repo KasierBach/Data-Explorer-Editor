@@ -2,7 +2,7 @@ import { MysqlStrategy } from '../../database-strategies/mysql.strategy';
 import * as mysql from 'mysql2/promise';
 import { EventEmitter } from 'node:events';
 
-// These specs assert verified TLS; the default env accepts self-signed certs.
+// Set the deployment override explicitly for the strict configuration tests.
 process.env.ALLOW_INSECURE_DATABASE_TLS = 'false';
 
 jest.mock('mysql2/promise', () => ({
@@ -67,7 +67,7 @@ describe('MysqlStrategy', () => {
 
       expect(mysql.createPool).toHaveBeenCalledWith(
         expect.objectContaining({
-          ssl: { rejectUnauthorized: true },
+          ssl: { rejectUnauthorized: true, verifyIdentity: true },
         }),
       );
     });

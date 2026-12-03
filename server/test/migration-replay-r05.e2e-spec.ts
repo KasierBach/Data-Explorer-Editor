@@ -118,6 +118,7 @@ describe('R05 abrupt worker interruption and stalled-job replay', () => {
     expect(snapshot!.progress).toMatchObject({
       stage: 'streaming',
       processedRows: 0,
+      unconfirmedRows: 5,
     });
     const firstExit = once(first, 'exit');
     first.kill();
@@ -127,6 +128,11 @@ describe('R05 abrupt worker interruption and stalled-job replay', () => {
     await expect(job.waitUntilFinished(events, 15000)).rejects.toThrow(
       /restarted safely/i,
     );
+    expect((await queue.getJob(job.id!))?.progress).toMatchObject({
+      status: 'failed',
+      processedRows: 0,
+      unconfirmedRows: 5,
+    });
     await job.retry();
     await expect(job.waitUntilFinished(events, 15000)).rejects.toThrow(
       /restarted safely/i,

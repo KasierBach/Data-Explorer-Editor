@@ -74,7 +74,15 @@ export default defineConfig({
       include: ['src/**/*.{js,jsx,ts,tsx}'],
       exclude: ['**/*.{test,spec}.{js,jsx,ts,tsx}', '**/*.d.ts', 'src/test/**'],
       reporter: ['text', 'json-summary', 'json', 'lcov', 'html'],
-      thresholds: { lines: 18.08, branches: 11.07, functions: 14.88, statements: 17.17 },
+      thresholds: {
+        lines: 42.03,
+        branches: 49.81,
+        functions: 37.01,
+        statements: 41.15,
+        'src/core/services/api.service.ts': { branches: 90.17 },
+        'src/core/utils/csv.ts': { branches: 93.75 },
+        'src/presentation/modules/Query/QueryEditor.tsx': { branches: 65.14 },
+      },
     },
   },
 })

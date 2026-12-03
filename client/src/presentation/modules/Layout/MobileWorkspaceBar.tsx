@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { getLayoutText } from './layoutI18n';
 
 interface MobileWorkspaceBarProps {
+    sidebarButtonRef?: React.Ref<HTMLButtonElement>;
     sidebarOpen: boolean;
     aiOpen: boolean;
     desktopModeOnMobile: boolean;
@@ -17,6 +18,7 @@ interface MobileWorkspaceBarProps {
 }
 
 export const MobileWorkspaceBar: React.FC<MobileWorkspaceBarProps> = ({
+    sidebarButtonRef,
     sidebarOpen,
     aiOpen,
     desktopModeOnMobile,
@@ -31,6 +33,7 @@ export const MobileWorkspaceBar: React.FC<MobileWorkspaceBarProps> = ({
     return (
         <div className="h-14 border-t bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 px-2 flex items-center justify-between gap-2 shrink-0">
             <Button
+                ref={sidebarButtonRef}
                 variant={sidebarOpen ? 'secondary' : 'ghost'}
                 size="sm"
                 className="flex-1 h-11 gap-1.5 text-xs"

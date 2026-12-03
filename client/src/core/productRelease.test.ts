@@ -8,13 +8,21 @@ import { CURRENT_RELEASE, getReleaseDate, releaseAnchorId } from './productRelea
 const root = path.resolve(process.cwd(), '..');
 
 describe('published product release', () => {
-  it('matches the three product manifests without rewriting unrelated lock metadata', () => {
+  it('matches the three product manifests and both version fields of each lockfile', () => {
     expect(CURRENT_RELEASE).toEqual({ version: '1.6.7', tag: 'v1.6.7', date: '2026-09-02' });
-    for (const manifestPath of ['package.json', 'client/package.json', 'server/package.json']) {
+    for (const directory of ['.', 'client', 'server']) {
+      const manifestPath = path.join(directory, 'package.json');
+      const lockPath = path.join(directory, 'package-lock.json');
       const manifest = JSON.parse(readFileSync(path.join(root, manifestPath), 'utf8')) as { version: string };
+      const lock = JSON.parse(readFileSync(path.join(root, lockPath), 'utf8')) as {
+        version?: string;
+        packages?: Record<string, { version?: string }>;
+      };
+
       expect(manifest.version, manifestPath).toBe(CURRENT_RELEASE.version);
+      expect(lock.version, lockPath).toBe(CURRENT_RELEASE.version);
+      expect(lock.packages?.['']?.version, `${lockPath} packages[""]`).toBe(CURRENT_RELEASE.version);
     }
-    // Root lock 3.6.4 drift is tracked separately; this docs contract is about manifests/releases.
   });
 
   it.each([

@@ -9,7 +9,7 @@ export function DatabaseCapabilitiesSection({ lang }: { lang: 'vi' | 'en' }) {
         sql: t ? 'Workspace SQL' : 'SQL workspace',
         mongodb: t ? 'Workspace MongoDB' : 'MongoDB workspace',
         'selector-gap': t ? 'Có trong form; thiếu trong selector SQL' : 'In the form; missing from SQL selector',
-        'main-content-gap': t ? 'Có trong selector NoSQL; main chỉ nhận MongoDB' : 'In NoSQL selector; main accepts only MongoDB',
+        'api-only': t ? 'Lưu và kiểm tra kết nối; đọc giới hạn qua API' : 'Save and test connections; bounded API reads',
     };
     const transportLabels = {
         'postgres-tls': t ? 'Remote SSL; kiểm chứng tùy flag server' : 'Remote SSL; verification depends on server flag',
@@ -53,7 +53,7 @@ export function DatabaseCapabilitiesSection({ lang }: { lang: 'vi' | 'en' }) {
                 <DocSection title={t ? 'Ba điểm dễ hiểu nhầm' : 'Three common misunderstandings'} icon={<ShieldCheck className="w-5 h-5" />}>
                     <ul className="list-disc pl-5 space-y-3 text-sm text-muted-foreground">
                         <li>{t ? 'SQLite có file strategy và quyền sửa main ở backend, nhưng SQL_TYPES trong selector không chứa sqlite. Add Connection hiện có SQLite; khoảng trống nằm ở chọn kết nối workspace, không phải không có driver.' : 'SQLite has a file strategy and backend main-schema editing, but the selector’s SQL_TYPES omits sqlite. Add Connection already offers SQLite; the gap is workspace selection, not a missing driver.'}</li>
-                        <li>{t ? 'Redis có strategy cho đích database, có trong NOSQL_TYPES của selector, nhưng NoSqlMainContent chỉ nhận mongodb/mongodb+srv. Không gọi đây là workspace Redis hoàn chỉnh. Redis hạ tầng cache/queue là vai trò khác.' : 'Redis has a target-database strategy and appears in the selector’s NOSQL_TYPES, but NoSqlMainContent accepts only mongodb/mongodb+srv. This is not a complete Redis workspace. Infrastructure Redis for cache/queues is a separate role.'}</li>
+                        <li>{t ? 'Bạn có thể lưu và kiểm tra kết nối Redis. Selector NoSQL chỉ cho mở MongoDB và Atlas, đồng thời đánh dấu kết nối Redis đã lưu là chưa có workspace. Redis hạ tầng cache/queue là vai trò khác.' : 'You can save and test Redis connections. The NoSQL selector opens MongoDB and Atlas and marks saved Redis connections as unavailable in the workspace. Infrastructure Redis serves caches and queues.'}</li>
                         <li>{t ? 'MongoDB có các action ghi MQL được quyền kiểm tra; ClickHouse có phương thức mutation nội bộ. Cả hai vẫn không được phép sửa/xóa dòng qua allowlist grid SQL có kiểm chứng PK. Không dùng một method tồn tại để suy ra hỗ trợ end-to-end.' : 'MongoDB has permission-checked MQL write actions; ClickHouse has internal mutation methods. Neither is included in the verified-PK SQL-grid update/delete allowlist. The existence of a method is not proof of end-to-end support.'}</li>
                     </ul>
                     <CodeBlock title={t ? 'Kiểm tra chỉ đọc với các engine SQL' : 'Read-only check for SQL engines'}><CodeLine>SELECT 1 AS connected;</CodeLine></CodeBlock>

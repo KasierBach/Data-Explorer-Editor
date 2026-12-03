@@ -43,8 +43,8 @@ export function BillingSection({ lang }: Props) {
                 <InfoCard icon={<CreditCard className="w-6 h-6 text-blue-500" />} title={t ? 'Checkout thật qua provider' : 'Real provider checkout'} color="blue">
                     <p>
                         {t
-                            ? 'MoMo/ZaloPay tạo checkout qua adapter phía backend nếu deployment đã cấu hình provider. Mở ví hoặc quay về app không phải bằng chứng thanh toán; trạng thái Pro chỉ cập nhật từ webhook thành công đã xác thực.'
-                            : 'MoMo/ZaloPay checkout is created through backend adapters when the deployment configures a provider. Opening a wallet or returning to the app is not proof of payment; Pro status updates only from a verified successful webhook.'}
+                            ? 'Hồ sơ hiển thị phương thức thanh toán đã được server cấu hình cho từng kỳ hạn. Nếu chưa có phương thức khả dụng, màn hình báo trạng thái đó. Pro chỉ cập nhật sau webhook thành công đã xác thực.'
+                            : 'Your profile shows the payment methods the server has configured for each duration. The billing screen reports when none are available. Pro updates only after a verified successful webhook.'}
                     </p>
                 </InfoCard>
                 <InfoCard icon={<ShieldCheck className="w-6 h-6 text-purple-500" />} title={t ? 'Kích hoạt sau webhook' : 'Activation after webhook'} color="purple">
@@ -82,8 +82,8 @@ export function BillingSection({ lang }: Props) {
                         </div>
                         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
                             {t
-                                ? 'Refresh đọc lại billing/profile từ dữ liệu đã lưu ở backend. Nó không gọi API provider để reconcile giao dịch và không bảo đảm trạng thái pending đổi ngay; chờ webhook rồi refresh lại sau.'
-                                : 'Refresh reloads backend-stored billing/profile data. It does not call the payment provider to reconcile the transaction and cannot guarantee that pending changes immediately; wait for the webhook and refresh again later.'}
+                                ? 'Refresh đọc lại hồ sơ và phương thức thanh toán từ server. Trạng thái pending chỉ đổi sau khi backend nhận và xử lý cập nhật thanh toán đã xác thực.'
+                                : 'Refresh reloads the profile and available payment methods from the server. A pending payment stays pending until the backend receives and processes a verified payment update.'}
                         </p>
                     </div>
                 </div>

@@ -56,7 +56,8 @@ export class MysqlStrategy implements IDatabaseStrategy {
       connectionConfig.statementTimeout !== undefined
         ? connectionConfig.statementTimeout
         : 10000;
-    const isLocalhost = isLocalDatabaseHost(host);
+    const useTls = connectionConfig.tls ?? !isLocalDatabaseHost(host);
+    const verifyTls = !allowInsecureDatabaseTls();
 
     const pool = mysql.createPool({
       host,
@@ -71,11 +72,9 @@ export class MysqlStrategy implements IDatabaseStrategy {
       supportBigNumbers: true,
       bigNumberStrings: true,
       connectTimeout: timeoutMs,
-      ssl: isLocalhost
-        ? undefined
-        : connectionConfig.tls === false
-          ? undefined
-          : { rejectUnauthorized: !allowInsecureDatabaseTls() },
+      ssl: useTls
+        ? { rejectUnauthorized: verifyTls, verifyIdentity: verifyTls }
+        : undefined,
     });
     // Carry the configured statement timeout so executeQuery can apply it as
     // the per-query timeout (mysql2 pools have no query-timeout config option).
