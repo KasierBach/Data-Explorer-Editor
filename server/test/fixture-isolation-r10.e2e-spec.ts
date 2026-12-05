@@ -1,13 +1,10 @@
-import type { INestApplication } from '@nestjs/common';
-import { ThrottlerStorage } from '@nestjs/throttler';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { ThrottlerModule, ThrottlerStorage } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import Redis from 'ioredis';
-import { MigrationProcessor } from '../src/migration/migration.processor';
-import { closeE2eApp, createE2eApp } from './e2e-app';
-
-const rateLimitAppOptions = { registerBullWorkers: false };
+import { namespaceRateLimitStorage } from './fixtures/rate-limit-storage';
 
 const { cleanupRateLimitFixture, trackRateLimitKeys } = createRequire(
   __filename,
@@ -15,8 +12,8 @@ const { cleanupRateLimitFixture, trackRateLimitKeys } = createRequire(
   cleanupRateLimitFixture(options: {
     client: Redis | undefined;
     keys: Set<string>;
-    apps: INestApplication[];
-    closeApp: typeof closeE2eApp;
+    apps: TestingModule[];
+    closeApp(app: TestingModule): Promise<void>;
   }): Promise<void>;
   trackRateLimitKeys(
     client: ThrottlerStorageRedisService['redis'],
@@ -25,14 +22,15 @@ const { cleanupRateLimitFixture, trackRateLimitKeys } = createRequire(
 };
 
 describe('R10 isolated fixture rate limits', () => {
-  let first: INestApplication;
-  let second: INestApplication;
   let control: Redis;
+  const apps: TestingModule[] = [];
   const keys = new Set<string>();
   const restorers: Array<() => void> = [];
 
   beforeAll(async () => {
-    control = new Redis(process.env.E2E_REDIS_URL!, {
+    const redisUrl = process.env.E2E_REDIS_URL;
+    if (!redisUrl) throw new Error('R10 requires the local E2E Redis URL');
+    control = new Redis(redisUrl, {
       lazyConnect: true,
       connectTimeout: 2_000,
       commandTimeout: 2_000,
@@ -42,19 +40,21 @@ describe('R10 isolated fixture rate limits', () => {
     });
     control.on('error', () => {});
     await control.connect();
-    // These two apps only exercise rate limiting, not the shared migration queue.
-    first = await createE2eApp(rateLimitAppOptions);
-    second = await createE2eApp(rateLimitAppOptions);
-    for (const app of [first, second]) {
-      expect(() => app.get(MigrationProcessor).worker).toThrow(
-        /Worker.*has not yet been initialized/,
-      );
-      restorers.push(
-        trackRateLimitKeys(
-          app.get<ThrottlerStorageRedisService>(ThrottlerStorage).redis,
-          keys,
-        ),
-      );
+    // Exercise the Redis throttler without starting services unrelated to rate limits.
+    for (let fixture = 0; fixture < 2; fixture += 1) {
+      const app = await Test.createTestingModule({
+        imports: [
+          ThrottlerModule.forRoot({
+            throttlers: [{ ttl: 60_000, limit: 5 }],
+            storage: new ThrottlerStorageRedisService(redisUrl),
+          }),
+        ],
+      }).compile();
+      apps.push(app);
+      await app.init();
+      const storage = app.get<ThrottlerStorageRedisService>(ThrottlerStorage);
+      namespaceRateLimitStorage(storage);
+      restorers.push(trackRateLimitKeys(storage.redis, keys));
     }
   });
 
@@ -63,13 +63,14 @@ describe('R10 isolated fixture rate limits', () => {
     await cleanupRateLimitFixture({
       client: control,
       keys,
-      apps: [second, first],
-      closeApp: closeE2eApp,
+      apps,
+      closeApp: (app) => app.close(),
     });
   });
 
   it('keeps the native limit within an app without carrying its IP bucket into another fixture', async () => {
     const key = createHash('sha256').update(randomUUID()).digest('hex');
+    const [first, second] = apps;
     const firstStorage =
       first.get<ThrottlerStorageRedisService>(ThrottlerStorage);
     const secondStorage =
