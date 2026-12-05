@@ -12,3 +12,7 @@ export function pickLocalizedText(
 ): string {
   return normalizeAppLang(lang) === 'en' ? en : vi;
 }
+
+export function normalizeSearch(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+}

@@ -138,6 +138,16 @@ export function EditorSection({ lang }: Props) {
                 <Prose>{t
                     ? 'Phím Ctrl/Cmd có thể bị trình duyệt/hệ điều hành giữ. Dùng nút Run, Format, Stop, tab X/chuột giữa và double-click tên tab làm đường trực tiếp; dùng menu Find của Monaco thay vì gán Ctrl/Cmd+H cho Replace.'
                     : 'The browser/OS may intercept Ctrl/Cmd shortcuts. Use direct Run, Format, Stop, tab X/middle-click and double-click tab rename actions; use Monaco Find actions rather than assigning Ctrl/Cmd+H to Replace.'}</Prose>
+                <DocSubSection title={t ? 'Dùng bàn phím trong cây schema' : 'Navigate the schema tree with a keyboard'}>
+                    <Prose>{t
+                        ? 'Dùng Tab để đưa tiêu điểm vào cây trong Explorer. ↑ và ↓ di chuyển giữa các mục đang hiện. → mở nhánh hoặc vào mục con đầu tiên, ← gập nhánh hoặc về mục cha. Home và End đến đầu hoặc cuối cây. Enter mở bảng hoặc view trong DataGrid. Space mở hoặc gập nhánh.'
+                        : 'Tab into the tree in Explorer. Use ↑ and ↓ to move through visible items, → to expand a branch or enter its first child, and ← to collapse a branch or move to its parent. Home and End move to the first or last item. Enter opens a table or view in DataGrid. Space expands or collapses a branch.'}</Prose>
+                </DocSubSection>
+                <DocSubSection title={t ? 'Chỉnh chiều cao vùng kết quả' : 'Resize the query results pane'}>
+                    <Prose>{t
+                        ? 'Dùng Tab để chọn vạch chia giữa editor và kết quả, có tên “Chiều cao kết quả truy vấn”. ↑ tăng và ↓ giảm chiều cao. Home thu vùng kết quả, End mở đến chiều cao tối đa. Enter mở hoặc thu vùng kết quả, Escape đưa tiêu điểm về editor. Bạn cũng có thể kéo vạch chia bằng chuột hoặc ngón tay.'
+                        : 'Tab to the divider between the editor and results, labelled “Query result height”. ↑ increases its height and ↓ decreases it. Home collapses the results pane and End expands it to the maximum height. Enter toggles the pane, and Escape returns focus to the editor. You can also drag the divider with a mouse or touch.'}</Prose>
+                </DocSubSection>
             </DocSection>
             <Prose>
                 <a href={publicPath(lang, '/docs/first-query')}>{t ? 'Truy vấn đầu tiên' : 'First query'}</a>{' · '}

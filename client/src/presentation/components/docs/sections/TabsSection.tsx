@@ -32,6 +32,9 @@ export function TabsSection({ lang }: Props) {
                         <Prose>{t
                             ? 'Tab có id, loại, nội dung query và metadata riêng như phân trang, sorting hoặc filter của bảng. Chúng nằm trong Zustand store dùng chung; kết quả query được quản lý qua luồng query/cache. Không có React Context riêng cho từng tab hoặc bảo đảm mọi kết quả/scroll đều được lưu khi reload.'
                             : 'Tabs have distinct IDs, types, query contents and metadata such as table pagination, sorting or filters. They live in a shared Zustand store; query results are managed by query/cache flows. There is no isolated React Context per tab or guarantee that every result/scroll position survives reload.'}</Prose>
+                        <Prose>{t
+                            ? 'Ví dụ, nếu tab A và tab B đều có kết quả, bấm Xóa kết quả (Clear) trong A chỉ xóa bộ nhớ đệm và kết quả đang hiện của A. Tab B giữ kết quả đã tải, kể cả khi hai tab chạy cùng câu SQL.'
+                            : 'For example, if tabs A and B both have results, Clear results in A clears only A’s displayed and cached results. B keeps its loaded results even if both tabs ran the same SQL.'}</Prose>
                     </DocSubSection>
                     <DocSubSection title={t ? 'Tên tab và query đã lưu' : 'Tab names and saved queries'}>
                         <Prose>{t

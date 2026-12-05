@@ -8,6 +8,7 @@ import { DOCS_CATALOG, DOCS_TOPICS, getDocTopic } from './docsCatalog';
 const root = path.resolve(process.cwd(), '..');
 const legacyIds = ['introduction', 'ui-tour', 'installation', 'prerequisites', 'env-vars', 'postgres', 'mysql', 'mariadb', 'cockroach', 'mssql', 'mongodb', 'nosql-studio', 'aggregation-builder', 'nosql-insights', 'editor', 'tabs', 'results', 'export', 'ai-service', 'sql-generation', 'vision', 'explain', 'erd', 'charts', 'team-workspace', 'authentication', 'billing', 'architecture', 'tech-stack', 'redis', 'security', 'deployment', 'testing', 'clean-code', 'lifecycle', 'faq'];
 const newIds = ['first-query', 'sqlite', 'clickhouse', 'database-capabilities', 'operational-limits', 'data-migration', 'data-handling'];
+const reviewedGuideIds = new Set(['ai-service', 'ui-tour', 'editor', 'tabs', 'results']);
 
 describe('pure public docs catalog', () => {
   it('preserves all legacy IDs/order and adds exactly the seven approved topics', () => {
@@ -32,7 +33,7 @@ describe('pure public docs catalog', () => {
       expect(topic.description.length).toBeGreaterThan(35);
       expect(topic.descriptionEn.length).toBeGreaterThan(35);
       expect(topic.description).not.toBe(topic.descriptionEn);
-      expect(topic.updatedAt).toBe('2026-11-07');
+      expect(topic.updatedAt).toBe(reviewedGuideIds.has(topic.id) ? '2026-12-06' : '2026-11-07');
       expect(topic.sourcePath).toMatch(/^client\/src\/presentation\/components\/docs\/sections\/[A-Z][A-Za-z]+Section\.tsx$/);
       expect(existsSync(path.join(root, topic.sourcePath)), topic.sourcePath).toBe(true);
       expect(getDocTopic(topic.id)).toBe(topic);

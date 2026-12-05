@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { DOCS_TOPICS } from '@/core/docs/docsCatalog';
-import { DOCS_FACT_SOURCES } from '@/core/docs/docsFacts';
+import { DOCS_FACT_SOURCES, DOCS_FACTS } from '@/core/docs/docsFacts';
 import { publicPath, resolvePublicRoute } from '@/core/seo/publicRoutes';
 import { DOC_RENDERERS, DocContent } from './DocContent';
 import { PublicNavigationContext } from '@/presentation/public/PublicNavigationContext';
@@ -31,6 +31,19 @@ describe('bilingual docs renderer contract', () => {
   it('maps every catalog ID exhaustively with no missing or extra renderer', () => {
     expect(Object.keys(DOC_RENDERERS).sort()).toEqual(DOCS_TOPICS.map(topic => topic.id).sort());
     expect(new Set(Object.keys(DOC_RENDERERS)).size).toBe(43);
+  });
+
+  it.each([
+    { lang: 'vi', rejected: /nhà cung cấp tích hợp đã tắt, máy chủ từ chối/, activeTab: /bộ nhớ đệm của tab hiện tại/, editor: /Escape đưa tiêu điểm về editor/, fixedGrid: /widget trong lưới cố định/ },
+    { lang: 'en', rejected: /disabled built-in provider, the server rejects/, activeTab: /cached results for the active tab/, editor: /Escape returns focus to the editor/, fixedGrid: /widgets in a fixed grid/ },
+  ] as const)('documents AI limits, tab isolation, keyboard controls and the dashboard in $lang', ({ lang, rejected, activeTab, editor, fixedGrid }) => {
+    const ai = renderTopic('ai-service', lang);
+    expect(ai).toHaveTextContent(`${DOCS_FACTS.ai.imageBytes / (1024 * 1024)} MiB`);
+    expect(ai).not.toHaveTextContent('5 MB');
+    expect(ai).toHaveTextContent(rejected);
+    expect(renderTopic('results', lang)).toHaveTextContent(activeTab);
+    expect(renderTopic('editor', lang)).toHaveTextContent(editor);
+    expect(renderTopic('ui-tour', lang)).toHaveTextContent(fixedGrid);
   });
 
   it.each(DOCS_TOPICS.flatMap(topic => (['vi', 'en'] as const).map(lang => ({ id: topic.id, lang }))))('renders $id in $lang as one real H1 and meaningful content', ({ id, lang }) => {

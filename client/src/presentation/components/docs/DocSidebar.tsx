@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 import { Activity, BookOpen, ChevronRight, Code, Database, HelpCircle, Layers, Leaf, Terminal, Users } from 'lucide-react';
 import { DOCS_CATALOG } from '@/core/docs/docsCatalog';
-import { CURRENT_RELEASE, releaseAnchorId } from '@/core/productRelease';
+import { LATEST_CHANGELOG_UPDATE, releaseAnchorId } from '@/core/productRelease';
 import { publicPath } from '@/core/seo/publicRoutes';
 import { getDocsText, getLocalizedDocTitle } from './docsI18n';
 
@@ -93,9 +93,9 @@ export function DocSidebar({ activeId, onSelect, lang, className, hrefFor }: Doc
             </div>
 
             <div className="mt-auto p-4 border-t border-border/50 bg-muted/20">
-                <a href={`${publicPath(lang, '/changelog')}#${releaseAnchorId(CURRENT_RELEASE.tag)}`} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+                <a href={`${publicPath(lang, '/changelog')}#${releaseAnchorId(LATEST_CHANGELOG_UPDATE.publishedOn)}`} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
                     <BookOpen className="w-4 h-4" aria-hidden="true" />
-                    <span>{CURRENT_RELEASE.tag} · {text.latestRelease}</span>
+                    <span>{LATEST_CHANGELOG_UPDATE.version} · {text.latestRelease}</span>
                 </a>
                 <a href="https://github.com/KasierBach/Data-Explorer-Editor/issues/new/choose" target="_blank" rel="noreferrer" className="w-full flex items-center gap-3 px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
                     <HelpCircle className="w-4 h-4" />

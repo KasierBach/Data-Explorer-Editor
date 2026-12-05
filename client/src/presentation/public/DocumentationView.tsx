@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowUpRight, BookOpen, ChevronDown, Compass, Database, Github, List, Menu } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { DocSidebar } from '../components/docs/DocSidebar';
-import { DOCS_CATALOG, getDocTopic } from '@/core/docs/docsCatalog';
-import { CURRENT_RELEASE, getReleaseDate, releaseAnchorId } from '@/core/productRelease';
+import { DOCS_CATALOG, DOCS_SEARCH_TERMS, getDocTopic } from '@/core/docs/docsCatalog';
+import { CURRENT_RELEASE, getReleaseDate, LATEST_CHANGELOG_UPDATE, releaseAnchorId } from '@/core/productRelease';
 import { DocContent } from '../components/docs/DocContent';
 import { DocBreadcrumbs } from '../components/docs/DocBreadcrumbs';
 import { DocNavigation } from '../components/docs/DocNavigation';
@@ -52,7 +52,13 @@ export function DocumentationView({ route, isAuthenticated = false }: { route: P
     }, []);
     const article = useRef<HTMLElement>(null);
     const scroll = useRef<HTMLElement>(null);
-    const entries = useMemo(() => DOCS_CATALOG.flatMap(section => section.items.map(item => ({ ...item, groupId: section.id, title: getLocalizedDocTitle(lang, item), sectionTitle: getLocalizedDocTitle(lang, section) }))), [lang]);
+    const entries = useMemo(() => DOCS_CATALOG.flatMap(section => section.items.map(item => ({
+        ...item,
+        groupId: section.id,
+        title: getLocalizedDocTitle(lang, item),
+        sectionTitle: getLocalizedDocTitle(lang, section),
+        searchTerms: DOCS_SEARCH_TERMS[item.id],
+    }))), [lang]);
     const groups = useMemo(() => DOCS_CATALOG.map(section => ({ id: section.id, title: getLocalizedDocTitle(lang, section) })), [lang]);
     const currentIndex = entries.findIndex(item => item.id === activeSection);
     const current = entries[currentIndex];
@@ -143,7 +149,7 @@ export function DocumentationView({ route, isAuthenticated = false }: { route: P
                         <section className="pe-doc-next-step"><div><span className="pe-kicker">{lang === 'vi' ? 'ĐẾN LƯỢT BẠN KHÁM PHÁ' : 'YOUR TURN TO EXPLORE'}</span><h2>{text.readyTitle}</h2><p>{text.readyDescription}</p></div><a href={isAuthenticated ? '/sql-explorer' : '/login'} className="pe-button pe-button-primary">{text.launchApp}<ArrowUpRight size={15} aria-hidden="true" /></a></section>
                     </div>
                 </main>
-                <aside className="pe-doc-outline"><span className="pe-kicker">{docs.onThisPage}</span><nav aria-label={docs.onThisPage}>{outline}</nav><a href={`${navigation.path('/changelog')}#${releaseAnchorId(CURRENT_RELEASE.tag)}`} className="pe-outline-release"><span>{CURRENT_RELEASE.tag}</span>{lang === 'vi' ? 'Khám phá bản phát hành' : 'Explore the release'}<ArrowUpRight size={14} aria-hidden="true" /></a></aside>
+                <aside className="pe-doc-outline"><span className="pe-kicker">{docs.onThisPage}</span><nav aria-label={docs.onThisPage}>{outline}</nav><a href={`${navigation.path('/changelog')}#${releaseAnchorId(LATEST_CHANGELOG_UPDATE.publishedOn)}`} className="pe-outline-release"><span>{LATEST_CHANGELOG_UPDATE.version}</span>{lang === 'vi' ? 'Khám phá bản phát hành' : 'Explore the release'}<ArrowUpRight size={14} aria-hidden="true" /></a></aside>
             </div>
         </div>
     );

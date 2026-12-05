@@ -1,5 +1,5 @@
 import { normalizeAppLang, pickLocalizedText, type AppLang } from '@/core/utils/i18n';
-import { CURRENT_RELEASE, getReleaseDate } from '@/core/productRelease';
+import { CURRENT_RELEASE, getReleaseDate, LATEST_CHANGELOG_UPDATE, releaseAnchorId } from '@/core/productRelease';
 
 export type ChangelogIconKey =
   | 'sparkles'
@@ -22,6 +22,7 @@ export interface ChangelogFeature {
 export interface ChangelogRelease {
   version: string;
   date: string;
+  publishedOn?: string;
   title: string;
   badge?: string;
   features: ChangelogFeature[];
@@ -50,6 +51,10 @@ function feature(
   };
 }
 
+export function getChangelogReleaseId(release: ChangelogRelease): string {
+  return releaseAnchorId(release.publishedOn ?? release.version);
+}
+
 export function getChangelogPageContent(
   lang: AppLang | string | null | undefined,
 ): ChangelogPageContent {
@@ -65,10 +70,274 @@ export function getChangelogPageContent(
     heading: pickLocalizedText(currentLang, 'Cập nhật sản phẩm', 'Changelog'),
     subtitle: pickLocalizedText(
       currentLang,
-      'Những thay đổi, cải tiến và bản sửa lỗi của Data Explorer — theo từng phiên bản.',
-      'What’s new, improved, and fixed in Data Explorer — release by release.',
+      'Theo dõi tính năng mới, cải tiến và bản sửa lỗi theo từng đợt phát hành.',
+      'New features, improvements, and fixes from each Data Explorer release.',
     ),
     releases: [
+      {
+        ...LATEST_CHANGELOG_UPDATE,
+        date: getReleaseDate(currentLang, LATEST_CHANGELOG_UPDATE.publishedOn),
+        title: pickLocalizedText(
+          currentLang,
+          'Cải tiến kết nối, truy vấn và di chuyển dữ liệu',
+          'Connection, query, and data migration improvements',
+        ),
+        badge: pickLocalizedText(currentLang, 'Mới nhất', 'Latest'),
+        features: [
+          feature(
+            currentLang,
+            'code2',
+            'Định dạng SQL theo hệ quản trị cơ sở dữ liệu',
+            'SQL formatting for the connected database',
+            'Nút Format dùng cú pháp của hệ quản trị đang kết nối. Nếu định dạng thất bại, trình soạn thảo báo lỗi và giữ nguyên bản nháp.',
+            'Format uses the SQL dialect of the selected connection. If formatting fails, the editor shows an error and preserves your draft.',
+          ),
+          feature(
+            currentLang,
+            'settings',
+            'Điều khiển cây schema và vùng kết quả bằng bàn phím',
+            'Keyboard controls for the schema tree and results pane',
+            'Dùng phím mũi tên để điều hướng cây schema, phím Enter để mở bảng và bàn phím để chỉnh chiều cao giữa trình soạn thảo với vùng kết quả.',
+            'Use the arrow keys to navigate the schema tree, Enter to open a table, and the keyboard to resize the editor and results panes.',
+          ),
+          feature(
+            currentLang,
+            'fileCode',
+            'Xóa kết quả riêng từng tab và xuất CSV an toàn hơn',
+            'Tab-specific Clear Results and safer CSV exports',
+            'Clear Results chỉ xóa kết quả của tab đang mở. Khi xuất CSV, các ô văn bản trông giống công thức được xử lý dưới dạng văn bản, còn số âm vẫn giữ kiểu số.',
+            'Clear Results affects only the active tab. CSV exports protect text that looks like a spreadsheet formula while preserving negative numbers as numbers.',
+          ),
+          feature(
+            currentLang,
+            'database',
+            'Trạng thái rõ hơn khi di chuyển dữ liệu thất bại',
+            'Clearer status for interrupted data migrations',
+            'Khi di chuyển dữ liệu gặp lỗi, màn hình phân biệt số dòng đích đã xác nhận với số dòng có thể đã ghi. Nếu có dữ liệu đã ghi hoặc chưa rõ, bạn được nhắc kiểm tra đích trước khi thử lại.',
+            'On failure, the app distinguishes rows the destination acknowledged from rows it may have written. If any writes are confirmed or uncertain, it prompts you to review the destination before retrying.',
+          ),
+          feature(
+            currentLang,
+            'shieldCheck',
+            'Xác thực kết nối và kiểm soát xuất dữ liệu',
+            'Connection verification and export controls',
+            'Kết nối bật TLS mặc định xác thực chứng chỉ. Thông tin đăng nhập SSH đã lưu được giữ ở máy chủ. Các nút xuất tích hợp tuân theo quyền của từng kết nối.',
+            'TLS connections verify certificates by default. Saved SSH credentials stay on the server. Built-in exports follow each connection’s permissions.',
+          ),
+          feature(
+            currentLang,
+            'globe',
+            'Redis và SQLite hiển thị rõ phạm vi hỗ trợ',
+            'Clearer Redis and SQLite support',
+            'Bạn có thể kiểm tra và lưu kết nối Redis hoặc SQLite. Giao diện ghi rõ khi workspace chưa hỗ trợ mở kết nối và giải thích cách SQLite dùng tệp trên máy chủ hoặc cơ sở dữ liệu trong bộ nhớ.',
+            'You can test and save Redis and SQLite connections. The app explains when a connection cannot be opened in the workspace and how SQLite uses server-side files or an in-memory database.',
+          ),
+          feature(
+            currentLang,
+            'settings',
+            'Phương thức thanh toán hiển thị theo cấu hình',
+            'Checkout shows available payment methods',
+            'Trang nâng cấp Pro chỉ hiện các phương thức thanh toán đã cấu hình trên máy chủ và báo rõ khi chưa có phương thức khả dụng.',
+            'The Pro upgrade screen lists payment methods configured on the server and explains when none are available.',
+          ),
+        ],
+      },
+      {
+        version: 'v1.6.7',
+        publishedOn: '2026-11-27',
+        date: getReleaseDate(currentLang, '2026-11-27'),
+        title: pickLocalizedText(currentLang, 'Khôi phục phiên và truy vấn ổn định hơn', 'More reliable session and query recovery'),
+        features: [
+          feature(
+            currentLang, 'shieldCheck',
+            'Khôi phục phiên khi mở ứng dụng', 'Session recovery at startup',
+            'Những yêu cầu làm mới phiên gửi đồng thời khi mở ứng dụng dùng chung một lượt làm mới, giảm lỗi đăng nhập lại ngoài ý muốn.',
+            'Overlapping session refresh requests at startup share one refresh, reducing unexpected sign-in interruptions.',
+          ),
+          feature(
+            currentLang, 'globe',
+            'Tải lại giao diện trên Safari', 'Better recovery in Safari',
+            'Giao diện có thể khôi phục khi Safari hoặc trình duyệt dùng WebKit không tải được một phần mã ứng dụng.',
+            'The app can recover when Safari or another WebKit browser fails to load part of the application.',
+          ),
+          feature(
+            currentLang, 'zap',
+            'Giữ đúng trạng thái khi hủy truy vấn', 'Keep canceled queries canceled',
+            'Kết quả trả về muộn không ghi đè trạng thái đã hủy. Ứng dụng cũng dọn kết nối Redis thuộc lượt chạy đó.',
+            'Late results no longer replace the canceled state. The app also cleans up the Redis connection owned by that run.',
+          ),
+        ],
+      },
+      {
+        version: 'v1.6.7',
+        publishedOn: '2026-11-21',
+        date: getReleaseDate(currentLang, '2026-11-21'),
+        title: pickLocalizedText(currentLang, 'Trang pháp lý và chính sách dữ liệu', 'Legal pages and data handling'),
+        features: [
+          feature(
+            currentLang, 'fileCode',
+            'Chính sách riêng tư dễ tra cứu hơn', 'Easier-to-read Privacy Policy',
+            'Chính sách làm rõ cách xử lý thông tin kết nối, nội dung workspace, tệp đính kèm và dữ liệu gửi đến AI tùy chọn.',
+            'The policy explains how connection details, workspace content, attachments, and data sent to optional AI features are handled.',
+          ),
+          feature(
+            currentLang, 'globe',
+            'Điều khoản và trung tâm pháp lý song ngữ', 'Bilingual Terms and Legal Center',
+            'Các trang tiếng Việt và tiếng Anh giúp tra cứu quyền truy cập, thanh toán, trách nhiệm khi chạy truy vấn và khác biệt giữa bản hosted với bản tự triển khai.',
+            'Vietnamese and English pages explain access, billing, query responsibilities, and the differences between hosted and self-hosted use.',
+          ),
+        ],
+      },
+      {
+        version: 'v1.6.7',
+        publishedOn: '2026-11-14',
+        date: getReleaseDate(currentLang, '2026-11-14'),
+        title: pickLocalizedText(currentLang, 'Quyền kiểm soát AI theo tài khoản', 'Account-level AI controls'),
+        features: [
+          feature(
+            currentLang, 'settings',
+            'Bật hoặc tắt AI trong hồ sơ', 'Turn AI on or off in your profile',
+            'Cài đặt AI áp dụng cho tài khoản và được dùng nhất quán trong trợ lý, gợi ý khi gõ và các thao tác AI trong workspace.',
+            'The account-level AI setting applies across the assistant, inline suggestions, and AI actions in the workspace.',
+          ),
+          feature(
+            currentLang, 'code2',
+            'Xem lại nội dung do AI đề xuất', 'Review AI-generated changes',
+            'Các thao tác sửa truy vấn bằng AI đưa đề xuất vào bản nháp để bạn kiểm tra trước khi chạy.',
+            'AI query fixes put suggestions into the draft for review before you run them.',
+          ),
+          feature(
+            currentLang, 'zap',
+            'Thẻ Insights trên dashboard dễ đọc hơn', 'Easier-to-scan dashboard insights',
+            'Thẻ Insights căn nội dung về bên trái để dễ đọc tiêu đề và số liệu.',
+            'The Insights card aligns content to the left to make headings and figures easier to scan.',
+          ),
+        ],
+      },
+      {
+        version: 'v1.6.7',
+        publishedOn: '2026-11-08',
+        date: getReleaseDate(currentLang, '2026-11-08'),
+        title: pickLocalizedText(currentLang, 'Tài liệu song ngữ và tra cứu nội dung', 'Bilingual documentation and search'),
+        features: [
+          feature(
+            currentLang, 'fileCode',
+            'Thêm hướng dẫn cho từng công việc', 'More task-based guides',
+            'Tài liệu bổ sung hướng dẫn chạy truy vấn đầu tiên, kết nối ClickHouse và SQLite, dùng NoSQL Studio và di chuyển dữ liệu.',
+            'The docs add guides for running a first query, connecting to ClickHouse and SQLite, using NoSQL Studio, and migrating data.',
+          ),
+          feature(
+            currentLang, 'globe',
+            'Tìm tài liệu và chia sẻ liên kết', 'Find and share documentation',
+            'Tìm kiếm gom kết quả theo chủ đề. Khi đổi ngôn ngữ, bạn có thể tiếp tục đọc đúng bài viết.',
+            'Search groups results by topic. Switching languages keeps you on the same article.',
+          ),
+          feature(
+            currentLang, 'settings',
+            'Tra cứu ghi chú phát hành', 'Browse the release journal',
+            'Changelog có mục lục, ô tìm theo tính năng và liên kết trực tiếp đến từng bản cập nhật.',
+            'The changelog has an index, feature search, and a direct link to each update.',
+          ),
+        ],
+      },
+      {
+        version: 'v1.6.7',
+        publishedOn: '2026-11-06',
+        date: getReleaseDate(currentLang, '2026-11-06'),
+        title: pickLocalizedText(currentLang, 'Trang giới thiệu mới cho desktop và di động', 'A new landing page for desktop and mobile'),
+        features: [
+          feature(
+            currentLang, 'globe',
+            'Trang chủ tiếng Việt và tiếng Anh', 'Vietnamese and English landing pages',
+            'Trang chủ mới giới thiệu quy trình kết nối, soạn truy vấn, xem kết quả và làm việc với schema bằng ảnh chụp giao diện.',
+            'The new landing page uses product screenshots to show how to connect, write queries, inspect results, and browse schemas.',
+          ),
+          feature(
+            currentLang, 'settings',
+            'Điều hướng gọn hơn trên màn hình nhỏ', 'Simpler navigation on small screens',
+            'Giao diện điều chỉnh theo chiều rộng màn hình. Nút đổi ngôn ngữ nhất quán hơn và liên kết Workspace mở đúng màn hình.',
+            'The layout adapts to smaller screens. Language controls are more consistent, and Workspace links open the right screen.',
+          ),
+        ],
+      },
+      {
+        version: 'v1.6.7',
+        publishedOn: '2026-11-03',
+        date: getReleaseDate(currentLang, '2026-11-03'),
+        title: pickLocalizedText(currentLang, 'Độ ổn định của workspace và truy vấn', 'Workspace and query reliability'),
+        features: [
+          feature(
+            currentLang, 'code2',
+            'Giới hạn kết quả SQL và lưu bản nháp', 'SQL result limits and draft saving',
+            'Giới hạn kết quả được áp dụng nhất quán hơn. Nội dung bản nháp đã lưu được ghi lại trước khi bắt đầu các yêu cầu chạy nền.',
+            'Query result limits are enforced more consistently. Saved drafts are persisted before background requests begin.',
+          ),
+          feature(
+            currentLang, 'database',
+            'Duyệt dữ liệu MongoDB và Redis ổn định hơn', 'More reliable MongoDB and Redis browsing',
+            'Kết quả MongoDB giữ kiểu BSON gốc. Giới hạn khi đọc và xuất Redis giúp workspace xử lý các tập dữ liệu lớn ổn định hơn.',
+            'MongoDB results preserve native BSON types. Bounds on Redis reads and exports help the workspace handle large datasets.',
+          ),
+          feature(
+            currentLang, 'settings',
+            'Phiên đăng nhập và hộp thoại dễ sử dụng hơn', 'Improved session handling and dialogs',
+            'Workspace xử lý tốt hơn khi phiên hết hạn. Chỉnh ảnh đại diện giữ tiêu điểm bàn phím trong hộp thoại hồ sơ.',
+            'The workspace handles expired sessions more reliably. Avatar editing keeps keyboard focus within the profile dialog.',
+          ),
+        ],
+      },
+      {
+        version: 'v1.6.7',
+        publishedOn: '2026-09-09',
+        date: getReleaseDate(currentLang, '2026-09-09'),
+        title: pickLocalizedText(currentLang, 'Bình luận, phân quyền nhóm và AI dự phòng', 'Comments, team permissions, and AI fallback'),
+        features: [
+          feature(
+            currentLang, 'users',
+            'Bình luận có tệp đính kèm và lượt phản ứng', 'Comment attachments and reactions',
+            'Bạn có thể sửa hoặc xóa bình luận của mình, đính kèm tệp, chèn emoji và nhắc đến đồng đội bằng tên.',
+            'You can edit or delete your comments, attach files, add emoji, and mention teammates by name.',
+          ),
+          feature(
+            currentLang, 'shieldCheck',
+            'Phân quyền theo từng kết nối', 'Permissions per connection',
+            'Nhóm có thể kiểm soát quyền truy cập chi tiết hơn cho từng kết nối được chia sẻ.',
+            'Teams can manage access more precisely for each shared connection.',
+          ),
+          feature(
+            currentLang, 'sparkles',
+            'Nhà cung cấp AI dự phòng và theo dõi sử dụng', 'AI provider fallback and usage tracking',
+            'Bạn có thể chọn nhà cung cấp AI dự phòng trong hồ sơ. Hệ thống theo dõi lượng token sử dụng.',
+            'Choose a fallback AI provider in your profile. The system tracks token usage.',
+          ),
+        ],
+      },
+      {
+        version: 'v1.6.7',
+        publishedOn: '2026-09-06',
+        date: getReleaseDate(currentLang, '2026-09-06'),
+        title: pickLocalizedText(currentLang, 'Biểu đồ, sơ đồ ERD và phản hồi truy vấn', 'Charts, ER diagrams, and query feedback'),
+        features: [
+          feature(
+            currentLang, 'database',
+            'Biểu đồ tải đúng bảng và xử lý ô JSON', 'Charts load the right tables and handle JSON cells',
+            'Danh sách bảng tải đúng khi chọn cơ sở dữ liệu. Biểu đồ hiển thị cảnh báo khi chỉ dùng tối đa 2.000 dòng từ một bảng lớn.',
+            'The table list loads when you select a database. Charts warn when they use only up to 2,000 rows from a larger table.',
+          ),
+          feature(
+            currentLang, 'settings',
+            'Vừa khung cho sơ đồ ERD', 'Fit ER diagrams into view',
+            'Nút vừa khung đưa toàn bộ sơ đồ vào vùng nhìn. ERD cũng xử lý việc bỏ bảng khỏi sơ đồ và tải lược đồ lớn ổn định hơn.',
+            'The fit-view button brings the whole diagram into view. ERD also handles table removal and large schemas more reliably.',
+          ),
+          feature(
+            currentLang, 'zap',
+            'Phản hồi rõ hơn khi truy vấn gặp lỗi', 'Clearer query and validation feedback',
+            'Yêu cầu truy vấn có thời hạn xử lý. Biểu mẫu hiển thị đầy đủ các lỗi xác thực để bạn sửa trong một lượt.',
+            'Queries have an execution deadline. Forms show all validation errors so you can address them together.',
+          ),
+        ],
+      },
       {
         version: CURRENT_RELEASE.tag,
         date: getReleaseDate(currentLang),
@@ -77,7 +346,6 @@ export function getChangelogPageContent(
           'CockroachDB, MariaDB, kiểm thử bảo mật và nền tảng web',
           'CockroachDB, MariaDB, Security Testing & Web Platform Updates',
         ),
-        badge: pickLocalizedText(currentLang, 'Mới nhất', 'Latest'),
         features: [
           feature(
             currentLang,

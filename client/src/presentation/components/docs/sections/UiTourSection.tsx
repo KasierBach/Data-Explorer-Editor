@@ -22,7 +22,7 @@ export function UiTourSection({ lang }: Props) {
         [
             t ? 'Danh sách Connections' : 'Connections list',
             t ? 'Click một connection để kích hoạt nó; click mũi tên để mở/đóng cây database' : 'Click a connection to activate it; click the arrow to expand/collapse the database tree',
-            t ? 'Connection đang active có nền highlight. Cây mở ra sẽ liệt kê database → schema → tables/views/functions; click đúp vào bảng để mở tab DataGrid.' : 'The active connection is highlighted. The tree lists database → schema → tables/views/functions; double-click a table to open a DataGrid tab.',
+            t ? 'Kết nối đang chọn có nền nổi bật. Dùng Tab để vào cây, các phím mũi tên để duyệt và Enter ở bảng hoặc view để mở DataGrid. Bạn cũng có thể bấm đúp vào bảng.' : 'The active connection is highlighted. Tab into the tree, use the arrow keys to browse, and press Enter on a table or view to open DataGrid. Double-clicking a table also opens it.',
         ],
         [
             t ? 'Nút + (thêm connection)' : '+ button (add connection)',
@@ -88,12 +88,22 @@ export function UiTourSection({ lang }: Props) {
         [
             t ? 'Nút Previous / Next / page jump' : 'Previous / Next / page-jump controls',
             t ? 'Chuyển trang dữ liệu' : 'Moves through data pages',
-            t ? 'Server tự áp LIMIT/OFFSET tương ứng — bạn không phải tự viết phân trang trong SQL.' : 'The server applies the matching LIMIT/OFFSET — you never have to write pagination into your SQL.',
+            t ? 'Dùng điều khiển phân trang khi có. Mỗi lượt chuyển trang tải một cửa sổ kết quả mới theo ngữ cảnh truy vấn hiện tại.' : 'Use the paging controls when available. Moving to another page loads a new result window for the current query.',
         ],
         [
             t ? 'Xuất ở DataGrid / Query Result' : 'DataGrid / Query Result export',
             t ? 'Tải trang dữ liệu hiện tại' : 'Downloads the current data page',
             t ? 'DataGrid có CSV, JSON và SQL INSERT cho trang đã tải/sau lọc cục bộ. Query Result chỉ có CSV trang hiện tại. Chuyển trang không tích lũy dữ liệu cho lần export tiếp theo; không có XLSX hoặc full-backup ở đây.' : 'DataGrid offers CSV, JSON and SQL INSERT for the loaded/locally filtered page. Query Result offers current-page CSV only. Paging does not accumulate data for the next export; there is no XLSX or full backup here.',
+        ],
+        [
+            t ? 'Biểu tượng cục tẩy ở Query Result' : 'Eraser icon in Query Result',
+            t ? 'Xóa kết quả (Clear) của tab đang xem' : 'Clear results for the active tab',
+            t ? 'Dọn kết quả đã tải của tab này. SQL trong editor và kết quả tab khác vẫn còn.' : 'Clears the results loaded in this tab. Editor SQL and results in other tabs stay intact.',
+        ],
+        [
+            t ? 'Vạch chia giữa editor và kết quả' : 'Divider between the editor and results',
+            t ? 'Đổi chiều cao vùng kết quả' : 'Resize the results pane',
+            t ? 'Đưa tiêu điểm đến vạch chia rồi dùng ↑ để tăng hoặc ↓ để giảm chiều cao. Enter mở hoặc thu vùng kết quả. Bạn cũng có thể kéo vạch chia.' : 'Focus the divider and use ↑ to increase the height or ↓ to decrease it. Enter toggles the results pane. You can also drag the divider.',
         ],
     ];
 
@@ -101,27 +111,27 @@ export function UiTourSection({ lang }: Props) {
         [
             t ? 'Số "Active Connections"' : 'The "Active Connections" number',
             t ? 'Số connection bạn đã lưu' : 'How many connections you have saved',
-            t ? 'Đếm mọi connection của bạn và của organization mà bạn là thành viên.' : 'Counts your own connections plus those of organizations you belong to.',
+            t ? 'Đếm các kết nối có trong danh sách của workspace.' : 'Counts the connections listed in your workspace.',
         ],
         [
             t ? 'Số "Queries Run"' : 'The "Queries Run" number',
-            t ? 'Số query đã chạy trong phiên làm việc hiện tại' : 'Queries executed in the current working session',
-            t ? 'Đếm từ lịch sử query trong phiên — reload trang sẽ reset về 0. Xem lịch sử đầy đủ qua Query History dialog.' : 'Counts from this session\'s query history — reloading resets it to 0. See the full history via the Query History dialog.',
+            t ? 'Số mục hiện có trong lịch sử truy vấn' : 'Entries currently in query history',
+            t ? 'Mở Query History để xem từng truy vấn, thời lượng và trạng thái.' : 'Open Query History to see individual queries, their duration, and their status.',
         ],
         [
             t ? 'Số "Tables Accessed"' : 'The "Tables Accessed" number',
             t ? 'Số node cây sidebar bạn đã mở rộng' : 'How many sidebar tree nodes you expanded',
-            t ? 'Ước lượng mức độ khám phá schema của bạn trong phiên — mỗi bảng/view bạn từng mở để xem đều được tính.' : 'An estimate of how much schema you explored this session — every table/view you opened to view is counted.',
+            t ? 'Đây là số mục đang mở rộng trong cây, gồm cả các nhánh như database hoặc schema.' : 'The count includes expanded branches such as databases and schemas.',
         ],
         [
             t ? 'Danh sách "Recent Dashboards"' : 'The "Recent Dashboards" list',
             t ? 'Click một dashboard để mở tab xem nó' : 'Click a dashboard to open it in a tab',
-            t ? 'Mỗi dòng hiện tên, số widget, visibility (private/team), và ngày cập nhật. Nút Share để mời đồng nghiệp xem.' : 'Each row shows the name, widget count, visibility (private/team), and last-updated date. The Share button invites teammates.',
+            t ? 'Mỗi dòng hiện tên, số widget, phạm vi truy cập và ngày cập nhật. Chọn dòng để mở Dashboard đã lưu.' : 'Each row shows the name, widget count, visibility, and last-updated date. Select a row to open the saved dashboard.',
         ],
         [
             t ? 'Khung "Team Activity"' : 'The "Team Activity" feed',
             t ? 'Theo dõi ai vừa làm gì trong organization' : 'Tracks who did what in the organization',
-            t ? 'Hiển thị các sự kiện gần nhất: query được share, dashboard được sửa, comment mới. Số badge nhỏ là tổng sự kiện chưa xem.' : 'Shows recent events: shared queries, dashboard edits, new comments. The small badge counts unread events.',
+            t ? 'Hiển thị hoạt động gần đây trong các nhóm của bạn. Số bên cạnh tiêu đề đếm các sự kiện đã tải.' : 'Shows recent activity across your teams. The number next to the heading counts the events that were loaded.',
         ],
     ];
 
@@ -209,7 +219,7 @@ export function UiTourSection({ lang }: Props) {
                         {
                             icon: <BarChart3 className="w-5 h-5 text-blue-500" />,
                             title: t ? 'Dashboard tab (biểu đồ)' : 'Dashboard tab (charts)',
-                            desc: t ? 'Mở từ Recent Dashboards hoặc tạo mới. Thêm widget chart từ kết quả query; kéo thả để sắp xếp; Share để mời team.' : 'Open from Recent Dashboards or create new. Add chart widgets from query results; drag to arrange; Share to invite the team.',
+                            desc: t ? 'Mở từ Recent Dashboards để xem widget trong lưới cố định. Để tạo Dashboard từ kết quả truy vấn, dùng Save to Dashboard. Khi tạo mới, chọn phạm vi Workspace và nhóm nếu muốn chia sẻ.' : 'Open a saved dashboard from Recent Dashboards to see its widgets in a fixed grid. Use Save to Dashboard to create one from query results. When creating it, select Workspace and choose a team to share it.',
                         },
                         {
                             icon: <FileCode className="w-5 h-5 text-emerald-500" />,

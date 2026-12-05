@@ -30,6 +30,12 @@ export function ResultsSection({ lang }: Props) {
                     : 'DataGrid sends the first sort to the server so it orders before paging. Multi-column server sorting is not guaranteed. Quick Filter applies to rows in the loaded page, not the entire table; use a WHERE query for whole-table filtering.'}</p>
             </Callout>
 
+            <DocSection title={t ? 'Xóa kết quả của một tab' : 'Clear results in one tab'}>
+                <Prose>{t
+                    ? 'Khi tab Query có kết quả hoặc lỗi, bấm biểu tượng cục tẩy Xóa kết quả (Clear) ở góc phải của vùng kết quả. Thao tác xóa kết quả, lỗi đang hiển thị và dữ liệu kết quả trong bộ nhớ đệm của tab hiện tại. Bản nháp SQL và kết quả của các tab khác vẫn còn. Bấm Run để lấy kết quả mới cho tab này.'
+                    : 'When a Query tab shows results or an error, click the Clear results eraser at the right of the results pane. It clears the displayed results or error and the cached results for the active tab. Your SQL draft and results in other tabs stay intact. Select Run to fetch new results for this tab.'}</Prose>
+            </DocSection>
+
             <DocSection title={t ? 'Đọc ô và xem giá trị đầy đủ' : 'Read cells and inspect full values'}>
                 <Prose>{t
                     ? 'DataGrid có thao tác chọn ô và Cell Inspector. Đây là luồng đọc giá trị, không phải editor cập nhật dữ liệu. Các thao tác có thể khác với Query Result.'

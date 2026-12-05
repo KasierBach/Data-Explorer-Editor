@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { getChangelogPageContent } from '@/presentation/pages/changelogContent';
-import { CURRENT_RELEASE, getReleaseDate, releaseAnchorId } from './productRelease';
+import { getChangelogPageContent, getChangelogReleaseId } from '@/presentation/pages/changelogContent';
+import { CURRENT_RELEASE, getReleaseDate, LATEST_CHANGELOG_UPDATE, releaseAnchorId } from './productRelease';
 
 const root = path.resolve(process.cwd(), '..');
 
@@ -36,20 +36,24 @@ describe('published product release', () => {
 
   it.each(['vi', 'en'] as const)('uses shared release anchors for every %s changelog entry', lang => {
     const { releases } = getChangelogPageContent(lang);
-    const ids = releases.map(release => releaseAnchorId(release.version));
-    expect(ids[0]).toBe('release-v1-6-7');
+    const ids = releases.map(getChangelogReleaseId);
+    expect(ids[0]).toBe(releaseAnchorId(LATEST_CHANGELOG_UPDATE.publishedOn));
+    expect(releases[0].version).toBe(LATEST_CHANGELOG_UPDATE.version);
+    expect(ids).toContain('release-v1-6-7');
     expect(new Set(ids).size).toBe(releases.length);
     expect(ids.every(id => /^release-[a-zA-Z0-9-]+$/.test(id))).toBe(true);
   });
 
-  it('localizes the exact published day consistently with the latest changelog', () => {
+  it('keeps the exact published day at the original version anchor', () => {
     const date = new Date(`${CURRENT_RELEASE.date}T00:00:00Z`);
     for (const lang of ['vi', 'en'] as const) {
       const expected = new Intl.DateTimeFormat(lang === 'vi' ? 'vi-VN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(date);
       expect(getReleaseDate(lang)).toBe(expected);
-      const latest = getChangelogPageContent(lang).releases[0];
-      expect(latest.version).toBe(CURRENT_RELEASE.tag);
-      expect(latest.date).toBe(expected);
+      const release = getChangelogPageContent(lang).releases.find(
+        entry => getChangelogReleaseId(entry) === releaseAnchorId(CURRENT_RELEASE.tag),
+      );
+      expect(release?.version).toBe(CURRENT_RELEASE.tag);
+      expect(release?.date).toBe(expected);
     }
     expect(getReleaseDate('vi')).not.toBe(getReleaseDate('en'));
     expect(getReleaseDate('en')).toBe('September 2, 2026');

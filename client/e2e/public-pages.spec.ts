@@ -1070,7 +1070,7 @@ for (const lang of ['vi', 'en'] as const) {
     await mockPublicNavigationSession(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     const docsPath = localizedNavigationPath(lang, '/docs/editor');
-    const releasePath = `${localizedNavigationPath(lang, '/changelog')}#release-v1-6-7`;
+    const releasePath = `${localizedNavigationPath(lang, '/changelog')}#release-2026-12-03`;
     await page.goto(docsPath);
     await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
     await expectPublicPageLinks(await visiblePublicPageNavigation(page, 'docs'), lang, 'docs');
@@ -1094,7 +1094,7 @@ for (const lang of ['vi', 'en'] as const) {
     await shortcuts.scrollIntoViewIfNeeded();
     expect((await shortcuts.boundingBox())!.y).toBeGreaterThanOrEqual((await editFooter.boundingBox())!.y);
 
-    for (const selector of ['.pe-doc-sidebar a[href$="#release-v1-6-7"]', '.pe-outline-release']) {
+    for (const selector of ['.pe-doc-sidebar a[href$="#release-2026-12-03"]', '.pe-outline-release']) {
       const release = page.locator(selector);
       await expect(release).toHaveCount(1);
       await expect(release).toHaveAttribute('href', releasePath);
@@ -1103,9 +1103,9 @@ for (const lang of ['vi', 'en'] as const) {
       await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
       await page.evaluate(() => document.fonts.ready);
       await expect(page.locator('html')).toHaveAttribute('lang', lang);
-      await expect(page.locator('#release-v1-6-7')).toHaveCount(1);
-      await expect(page.locator('#release-v1-6-7 .pc-features')).toBeVisible();
-      await expect(page.locator('#release-v1-6-7 .pc-feature').first()).toBeInViewport();
+      await expect(page.locator('#release-2026-12-03')).toHaveCount(1);
+      await expect(page.locator('#release-2026-12-03 .pc-features')).toBeVisible();
+      await expect(page.locator('#release-2026-12-03 .pc-feature').first()).toBeInViewport();
       await page.goBack();
       await expect(page).toHaveURL(`http://127.0.0.1:4173${docsPath}`);
     }
@@ -2515,6 +2515,26 @@ test('Docs topic search supports keyboard selection, empty state and mobile navi
   await expect(menu).toBeFocused();
 });
 
+for (const lang of ['vi', 'en'] as const) {
+  test(`Docs task search ${lang} finds localized titles and feature names`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(localizedNavigationPath(lang, '/docs'));
+    await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
+    const search = page.getByRole('combobox');
+    if (lang === 'vi') {
+      await search.fill('xuat du lieu');
+      await expect(page.getByRole('option')).toHaveAttribute('href', '/docs/export');
+    }
+    await search.fill('Clear Results');
+    await expect(page.getByRole('option')).toHaveAttribute('href', localizedNavigationPath(lang, '/docs/results'));
+    await search.fill('Target Needs Review');
+    await expect(page.getByRole('option')).toHaveAttribute('href', localizedNavigationPath(lang, '/docs/data-migration'));
+    await search.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`${localizedNavigationPath(lang, '/docs/data-migration')}$`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(lang === 'vi' ? 'Di chuyển dữ liệu' : 'Data Migration');
+  });
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`Changelog journal keeps latest updates readable and history searchable in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -2523,14 +2543,23 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/en/changelog');
     await expect(page.locator('#root')).toHaveAttribute('data-public-hydrated', 'true');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Changelog');
-    await expect(page.locator('.pc-release')).toHaveCount(16);
+    await expect(page.locator('.pc-release')).toHaveCount(25);
     await expect(page.locator('.pc-deck,.pc-hero,.pc-deck-card')).toHaveCount(0);
-    const latest = page.locator('#release-v1-6-7');
+    const latest = page.locator('#release-2026-12-03');
+    await expect(latest.getByRole('heading', { level: 2 })).toHaveText('v1.6.7');
+    await expect(latest.locator('.pc-release-date')).toHaveText('December 3, 2026');
     await expect(latest.locator('.pc-feature').first()).toBeVisible();
     const firstFeature = await latest.locator('.pc-feature').first().boundingBox();
     expect(firstFeature!.y + Math.min(firstFeature!.height, 120)).toBeLessThan(900);
+    const latestToggle = latest.locator('summary');
+    await expect(latestToggle).toHaveAccessibleName('Collapse v1.6.7 December 3, 2026');
+    await latestToggle.press('Enter');
+    await expect(latest.locator('.pc-feature').first()).toBeHidden();
+    await expect(latestToggle.getByText('Read details', { exact: true })).toBeVisible();
+    await latestToggle.press('Space');
+    await expect(latest.locator('.pc-feature').first()).toBeVisible();
     const index = page.getByRole('navigation', { name: 'Versions', exact: true });
-    await expect(index.getByRole('link')).toHaveCount(16);
+    await expect(index.getByRole('link')).toHaveCount(25);
     await index.getByRole('link', { name: /v1\.6\.6/ }).click();
     await expect(page).toHaveURL(/#release-v1-6-6$/);
     await expect(page.locator('#release-v1-6-6 details')).toHaveAttribute('open', '');
@@ -2542,11 +2571,17 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Clear search', exact: true }).click();
     await expect(search).toHaveValue('');
     await expect(search).toBeFocused();
-    await expect(page.locator('.pc-release:not([hidden])')).toHaveCount(16);
+    await expect(page.locator('.pc-release:not([hidden])')).toHaveCount(25);
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await expect(page.locator('.pc-index-mobile > summary')).toBeVisible();
+    const older = page.locator('#release-v1-6-6');
+    const olderToggle = older.locator('summary');
+    await expect(olderToggle.getByText('Collapse', { exact: true })).toBeVisible();
+    await olderToggle.click();
+    await expect(older.locator('.pc-features')).toBeHidden();
+    await expect(olderToggle.getByText('Read details', { exact: true })).toBeVisible();
   });
 }
 
@@ -2559,25 +2594,25 @@ test('Changelog release navigation preserves hashes, language and Back/Forward h
   await expect(page).toHaveURL(/\/en\/changelog#release-v1-6-6$/);
   await expect(page.locator('#release-v1-6-6 details')).toHaveAttribute('open', '');
   await expect(versions.getByRole('link', { name: /v1\.6\.6/ })).toHaveAttribute('aria-current', 'location');
-  await versions.getByRole('link', { name: /v1\.6\.5/ }).click();
-  await expect(page).toHaveURL(/#release-v1-6-5$/);
+  await versions.getByRole('link', { name: /November 14, 2026/ }).click();
+  await expect(page).toHaveURL(/#release-2026-11-14$/);
   await page.goBack();
   await expect(page).toHaveURL(/#release-v1-6-6$/);
   await expect(page.locator('#release-v1-6-6 details')).toHaveAttribute('open', '');
   await page.goForward();
-  await expect(page).toHaveURL(/#release-v1-6-5$/);
-  await expect(page.locator('#release-v1-6-5 details')).toHaveAttribute('open', '');
+  await expect(page).toHaveURL(/#release-2026-11-14$/);
+  await expect(page.locator('#release-2026-11-14 details')).toHaveAttribute('open', '');
   const vietnamese = page.locator('.pe-header').getByRole('link', { name: 'VN', exact: true });
-  await expect(vietnamese).toHaveAttribute('href', '/changelog#release-v1-6-5');
+  await expect(vietnamese).toHaveAttribute('href', '/changelog#release-2026-11-14');
   await vietnamese.click();
-  await expect(page).toHaveURL(/\/changelog#release-v1-6-5$/);
+  await expect(page).toHaveURL(/\/changelog#release-2026-11-14$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cập nhật sản phẩm');
-  await expect(page.locator('#release-v1-6-5 details')).toHaveAttribute('open', '');
+  await expect(page.locator('#release-2026-11-14 details')).toHaveAttribute('open', '');
   await page.goBack();
-  await expect(page).toHaveURL(/\/en\/changelog#release-v1-6-5$/);
+  await expect(page).toHaveURL(/\/en\/changelog#release-2026-11-14$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.locator('#release-v1-6-5 details')).toHaveAttribute('open', '');
+  await expect(page.locator('#release-2026-11-14 details')).toHaveAttribute('open', '');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
@@ -2610,6 +2645,13 @@ test('Public 3D experiences preserve no-JavaScript links and reduced-motion cont
     await expect(staticPage.locator('.pe-doc-native-nav').getByRole('link', { name: 'Installation', exact: true })).toBeVisible();
     await staticPage.goto('/en/changelog');
     await expect(staticPage.getByRole('heading', { level: 1 })).toHaveText('Changelog');
+    const latest = staticPage.locator('#release-2026-12-03');
+    await expect(latest.locator('.pc-feature').first()).toBeVisible();
+    const latestToggle = latest.locator('summary');
+    await expect(latestToggle.getByText('Collapse', { exact: true })).toBeVisible();
+    await latestToggle.click();
+    await expect(latest.locator('.pc-feature').first()).toBeHidden();
+    await expect(latestToggle.getByText('Read details', { exact: true })).toBeVisible();
     await expect(staticPage.locator('#release-v1-6-7')).toHaveCount(1);
     await expect(staticPage.locator('#release-v1-6-7')).toHaveCSS('border-radius', '11px');
     await expect(staticPage.locator('#release-v1-6-7 .pc-features')).toHaveCSS('list-style-type', 'none');

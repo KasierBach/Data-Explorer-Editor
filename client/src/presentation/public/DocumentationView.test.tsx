@@ -47,7 +47,7 @@ describe('DocumentationView catalog integration', () => {
     expect(footer.querySelector('time[datetime="2026-11-07"]')).toBeInTheDocument();
     expect(footer.querySelector(`time[datetime="${CURRENT_RELEASE.date}"]`)).toHaveTextContent(getReleaseDate(lang));
     expect(footer).toHaveTextContent(CURRENT_RELEASE.tag);
-    const releaseHref = `${publicPath(lang, '/changelog')}#release-v1-6-7`;
+    const releaseHref = `${publicPath(lang, '/changelog')}#release-2026-12-03`;
     expect(container.querySelector('.pe-outline-release')).toHaveAttribute('href', releaseHref);
     expect(container.querySelectorAll(`a[href="${releaseHref}"]`)).toHaveLength(2);
     expect(container.querySelectorAll('a[href$="#v1.6.7"]')).toHaveLength(0);
@@ -55,6 +55,18 @@ describe('DocumentationView catalog integration', () => {
     const native = container.querySelector('.pe-doc-native-nav nav')!;
     expect(native.querySelectorAll('a')).toHaveLength(43);
     expect(native.querySelector('a[aria-current="page"]')).toHaveAttribute('href', publicPath(lang, '/docs/first-query'));
+  });
+
+  it.each([
+    ['vi', [['xuat du lieu', 'export'], ['dieu huong ban phim', 'editor'], ['Clear Results', 'results'], ['Target Needs Review', 'data-migration']]],
+    ['en', [['Clear Results', 'results'], ['Query result height', 'editor'], ['Target Needs Review', 'data-migration']]],
+  ] as const)('finds localized titles and task names through Docs search in %s', (lang, queries) => {
+    render(view(publicPath(lang, '/docs')));
+    const input = screen.getByRole('combobox');
+    for (const [query, topic] of queries) {
+      fireEvent.change(input, { target: { value: query } });
+      expect(screen.getByRole('option')).toHaveAttribute('href', publicPath(lang, `/docs/${topic}`));
+    }
   });
 
   it.each(['vi', 'en'] as const)('adds three public pages and separate footer shortcuts without replacing topic navigation in %s', lang => {

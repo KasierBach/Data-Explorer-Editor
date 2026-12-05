@@ -3,9 +3,10 @@ import { Search, X, ArrowUpRight, SlidersHorizontal } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu';
 import { getDocsText } from '../components/docs/docsI18n';
 import type { PublicLanguage } from '@/core/seo/publicRoutes';
+import { normalizeSearch } from '@/core/utils/i18n';
 import { usePublicNavigation } from './PublicNavigationContext';
 
-interface DocsSearchEntry { id: string; title: string; sectionTitle: string; groupId: string }
+interface DocsSearchEntry { id: string; title: string; sectionTitle: string; groupId: string; searchTerms?: string }
 interface DocsSearchGroup { id: string; title: string }
 
 export function DocsSearch({ entries, groups, lang, hrefFor }: { entries: DocsSearchEntry[]; groups: DocsSearchGroup[]; lang: PublicLanguage; hrefFor: (id: string) => string }) {
@@ -25,9 +26,12 @@ export function DocsSearch({ entries, groups, lang, hrefFor }: { entries: DocsSe
     const activeGroup = groups.find(group => group.id === groupId);
     const scope = activeGroup?.id ?? 'all';
     const matching = useMemo(() => {
-        const needle = query.trim().toLocaleLowerCase(lang);
-        return entries.filter(entry => (scope === 'all' || (mode === 'include' ? entry.groupId === scope : entry.groupId !== scope)) && (!needle || `${entry.title} ${entry.sectionTitle}`.toLocaleLowerCase(lang).includes(needle)));
-    }, [entries, lang, query, scope, mode]);
+        const needle = normalizeSearch(query);
+        return entries.filter(entry => {
+            const inScope = scope === 'all' || (mode === 'include' ? entry.groupId === scope : entry.groupId !== scope);
+            return inScope && (!needle || normalizeSearch(`${entry.title} ${entry.sectionTitle} ${entry.searchTerms ?? ''}`).includes(needle));
+        });
+    }, [entries, query, scope, mode]);
     const results = matching.slice(0, 8);
     const activeIndex = selected < results.length ? selected : 0;
     const expanded = open && !filterOpen;

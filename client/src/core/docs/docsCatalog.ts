@@ -1,5 +1,6 @@
 /** Public documentation metadata only: no UI, database runtime, or filesystem dependencies. */
 const REVIEWED_AT = '2026-11-07';
+const WORKSPACE_GUIDES_REVIEWED_AT = '2026-12-06';
 const SECTION_ROOT = 'client/src/presentation/components/docs/sections';
 
 function topic<const Id extends string>(
@@ -9,8 +10,9 @@ function topic<const Id extends string>(
   description: string,
   descriptionEn: string,
   sourceFile: string,
+  updatedAt: string = REVIEWED_AT,
 ) {
-  return { id, title, titleEn, description, descriptionEn, sourcePath: `${SECTION_ROOT}/${sourceFile}.tsx`, updatedAt: REVIEWED_AT } as const;
+  return { id, title, titleEn, description, descriptionEn, sourcePath: `${SECTION_ROOT}/${sourceFile}.tsx`, updatedAt } as const;
 }
 
 export const DOCS_CATALOG = [
@@ -19,7 +21,7 @@ export const DOCS_CATALOG = [
     items: [
       topic('introduction', 'Giới thiệu', 'Introduction', 'Khám phá workspace SQL, NoSQL và các hướng dẫn thực hành của Data Explorer.', 'Explore the Data Explorer SQL and NoSQL workspace and its practical guides.', 'IntroductionSection'),
       topic('first-query', 'Truy vấn đầu tiên', 'Your First Query', 'Tạo kết nối PostgreSQL chỉ đọc, mở bảng, chạy SELECT và hiểu cách yêu cầu hủy truy vấn.', 'Create a read-only PostgreSQL connection, browse a table, run SELECT, and understand cancellation requests.', 'FirstQuerySection'),
-      topic('ui-tour', 'Hướng dẫn giao diện', 'UI Tour', 'Tìm kết nối, trình soạn thảo, lưới kết quả và công cụ theo từng workspace.', 'Find connections, the editor, result grid, and tools in each workspace.', 'UiTourSection'),
+      topic('ui-tour', 'Hướng dẫn giao diện', 'UI Tour', 'Tìm kết nối, trình soạn thảo, lưới kết quả và công cụ theo từng workspace.', 'Find connections, the editor, result grid, and tools in each workspace.', 'UiTourSection', WORKSPACE_GUIDES_REVIEWED_AT),
       topic('installation', 'Cài đặt', 'Installation', 'Cài đặt dự án, cấu hình môi trường và khởi chạy client cùng server.', 'Install the project, configure its environment, and start the client and server.', 'InstallationSection'),
       topic('prerequisites', 'Điều kiện tiên quyết', 'Prerequisites', 'Chuẩn bị runtime, metastore, Redis và quyền truy cập database trước khi cài đặt.', 'Prepare the runtime, metastore, Redis, and database access before installation.', 'PrerequisitesSection'),
       topic('env-vars', 'Biến môi trường', 'Environment Variables', 'Cấu hình biến môi trường, secret, dịch vụ tùy chọn và các giới hạn server.', 'Configure environment variables, secrets, optional services, and server limits.', 'EnvVarsSection'),
@@ -50,16 +52,16 @@ export const DOCS_CATALOG = [
   {
     id: 'sql-workspace', title: 'Không gian SQL', titleEn: 'SQL Workspace',
     items: [
-      topic('editor', 'Trình soạn thảo Monaco', 'Monaco Editor', 'Soạn SQL, dùng phím tắt, chọn đoạn truy vấn và chạy trong đúng ngữ cảnh kết nối.', 'Write SQL, use shortcuts, select statements, and run in the correct connection context.', 'EditorSection'),
-      topic('tabs', 'Quản lý tab', 'Tab Management', 'Quản lý tab truy vấn, trạng thái cục bộ và ngữ cảnh database của từng tab.', 'Manage query tabs, local state, and each tab’s database context.', 'TabsSection'),
-      topic('results', 'Lưới kết quả', 'Result Grid', 'Đọc lưới kết quả, phân trang và điều kiện nhận diện dòng trước khi chỉnh sửa.', 'Read result grids, pagination, and row-identity requirements before editing.', 'ResultsSection'),
+      topic('editor', 'Trình soạn thảo Monaco', 'Monaco Editor', 'Soạn SQL, điều hướng cây schema, chỉnh vùng kết quả bằng bàn phím và chạy truy vấn.', 'Write SQL, navigate the schema tree, resize results with the keyboard, and run queries.', 'EditorSection', WORKSPACE_GUIDES_REVIEWED_AT),
+      topic('tabs', 'Quản lý tab', 'Tab Management', 'Quản lý tab truy vấn, kết quả riêng từng tab và trạng thái cục bộ.', 'Manage query tabs, per-tab results, and browser-local state.', 'TabsSection', WORKSPACE_GUIDES_REVIEWED_AT),
+      topic('results', 'Lưới kết quả', 'Result Grid', 'Đọc và xóa kết quả theo tab, phân trang và kiểm tra nhận diện dòng trước khi chỉnh sửa.', 'Read and clear results per tab, page through rows, and check row identity before editing.', 'ResultsSection', WORKSPACE_GUIDES_REVIEWED_AT),
       topic('export', 'Xuất dữ liệu', 'Data Export', 'Xuất dữ liệu đã tải trong trình duyệt và hiểu phạm vi định dạng, phân trang cùng chính sách hiện tại.', 'Export browser-loaded data and understand format, pagination, and current policy boundaries.', 'ExportSection'),
     ],
   },
   {
     id: 'ai-assistant', title: 'Trí tuệ nhân tạo (AI)', titleEn: 'AI Assistant',
     items: [
-      topic('ai-service', 'Định tuyến AI & trợ lý', 'AI Routing & Assistant', 'Cấu hình provider, model và định tuyến AI tùy chọn theo khả năng thực tế.', 'Configure providers, models, and optional AI routing according to actual capabilities.', 'AiServiceSection'),
+      topic('ai-service', 'Định tuyến AI & trợ lý', 'AI Routing & Assistant', 'Cấu hình AI, model, nhà cung cấp dự phòng và xem giới hạn đính kèm.', 'Configure AI, models, and fallback providers, and check attachment limits.', 'AiServiceSection', WORKSPACE_GUIDES_REVIEWED_AT),
       topic('sql-generation', 'Tạo mã SQL', 'SQL Generation', 'Tạo bản nháp SQL bằng AI, review trước khi chủ động chạy và hiểu xác nhận backend cho thao tác tác động lớn.', 'Generate SQL drafts with AI, review before explicit execution, and understand backend confirmation for high-impact operations.', 'SqlGenerationSection'),
       topic('vision', 'AI Vision & ảnh đính kèm', 'AI Vision & Attachments', 'Hiểu ảnh, PDF, văn bản đính kèm và khả năng từng model trong yêu cầu AI.', 'Understand images, PDFs, text attachments, and per-model capabilities in AI requests.', 'VisionSection'),
       topic('explain', 'Giải thích truy vấn', 'Query Explanation', 'Phân biệt giải thích AI với kế hoạch thực thi và kiểm tra SQL được gửi đi.', 'Distinguish AI explanations from execution plans and inspect the SQL being sent.', 'ExplainSection'),
@@ -102,6 +104,14 @@ export const DOCS_CATALOG = [
 export type DocTopic = (typeof DOCS_CATALOG)[number]['items'][number];
 export type DocTopicId = DocTopic['id'];
 export const DOCS_TOPICS: readonly DocTopic[] = DOCS_CATALOG.flatMap<DocTopic>(section => section.items);
+
+export const DOCS_SEARCH_TERMS: Partial<Record<DocTopicId, string>> = {
+  'ui-tour': 'Save to Dashboard Recent Dashboards Team Activity',
+  editor: 'cây schema schema tree vạch chia resize results query result height điều hướng bàn phím keyboard navigation',
+  results: 'xóa kết quả Clear Results Query Result',
+  'ai-service': 'Configure AI nhà cung cấp đã tắt disabled provider giới hạn ảnh image limits',
+  'data-migration': 'Target Needs Review Reconnect to Progress Progress Unavailable',
+};
 
 export function getDocTopic(id: string): DocTopic | undefined {
   return DOCS_TOPICS.find(item => item.id === id);

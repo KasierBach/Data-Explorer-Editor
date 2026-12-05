@@ -55,6 +55,8 @@ html:has(.public-changelog) { scroll-behavior: auto; }
 .public-changelog .pc-release-details > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 46px; padding-bottom: 2px; color: var(--pe-muted); font-size: 12px; cursor: pointer; list-style: none; }
 .public-changelog .pc-release-details > summary::-webkit-details-marker, .public-changelog .pc-index-mobile > summary::-webkit-details-marker { display: none; }
 .public-changelog .pc-details-action { display: inline-flex; align-items: center; gap: 8px; color: var(--pe-blue); font-size: 13px; font-weight: 600; }
+.public-changelog .pc-release-details:not([open]) .pc-details-hide,
+.public-changelog .pc-release-details[open] .pc-details-show { display: none; }
 .public-changelog .pc-details-action > svg { transition: transform 150ms; }
 .public-changelog .pc-release-details[open] > summary { padding-bottom: 14px; }
 .public-changelog .pc-release-details[open] .pc-details-action > svg { transform: rotate(180deg); }
@@ -89,7 +91,7 @@ html:has(.public-changelog) { scroll-behavior: auto; }
     .public-changelog .pc-index-desktop { display: none; }
     .public-changelog .pc-index-mobile { display: block; border: 1px solid var(--pe-border); border-radius: 9px; background: var(--pe-surface); }
     .public-changelog .pc-index-mobile > summary { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 10px 13px; color: var(--pe-text); font-size: 13px; list-style: none; cursor: pointer; }
-    .public-changelog .pc-selected-version { margin-left: auto; color: var(--pe-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .public-changelog .pc-selected-version { margin-left: auto; color: var(--pe-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: end; }
     .public-changelog .pc-index-mobile nav { max-height: 260px; padding: 8px; border-top: 1px solid var(--pe-border); overflow-y: auto; }
     .public-changelog .pc-index-mobile nav ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
     .public-changelog .pc-release { padding: 20px 20px 12px; margin-bottom: 16px; border-radius: 11px; }

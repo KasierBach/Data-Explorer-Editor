@@ -18,6 +18,7 @@ import {
   Prose,
 } from "../primitives";
 import { publicPath } from "@/core/seo/publicRoutes";
+import { DOCS_FACTS } from "@/core/docs/docsFacts";
 import { getAssistantModelCatalog } from "@/presentation/modules/Query/assistantModelCatalog";
 
 interface Props {
@@ -27,6 +28,9 @@ interface Props {
 export function AiServiceSection({ lang }: Props) {
   const t = lang === "vi";
   const modelGroups = getAssistantModelCatalog();
+  const { maxAttachments, imageBytes, nativePdfBytes } = DOCS_FACTS.ai;
+  const maxImageMiB = imageBytes / (1024 * 1024);
+  const maxPdfMiB = nativePdfBytes / (1024 * 1024);
 
   return (
     <DocPageLayout
@@ -45,8 +49,8 @@ export function AiServiceSection({ lang }: Props) {
               step: "1",
               title: t ? "Mở panel AI và chọn model" : "Open the AI panel and pick a model",
               desc: t
-                ? "Nhấn Ctrl+I (Windows/Linux) hoặc Cmd+I (macOS) để mở panel AI. Model mặc định là Groq GPT OSS 120B, một lựa chọn explicit. Auto là chế độ định tuyến riêng, không phải model trong dropdown; kiểm tra cả model lẫn fallback trước khi gửi."
-                : "Press Ctrl+I (Windows/Linux) or Cmd+I (macOS) to open the AI panel. The default model is Groq GPT OSS 120B, an explicit selection. Auto is a separate routing mode, not a dropdown model; check both the selected model and fallback before sending.",
+                ? "Bật AI cho tài khoản trong Hồ sơ → Cấu hình AI. Nhấn Ctrl+I (Windows/Linux) hoặc Cmd+I (macOS) để mở bảng AI. Model mặc định là Groq GPT OSS 120B. Auto là chế độ định tuyến riêng. Kiểm tra model và nhà cung cấp dự phòng trước khi gửi."
+                : "Enable AI for your account in Profile → Configure AI. Press Ctrl+I (Windows/Linux) or Cmd+I (macOS) to open the AI panel. The default model is Groq GPT OSS 120B. Auto is a separate routing mode. Check the model and fallback provider before sending.",
             },
             {
               step: "2",
@@ -66,8 +70,8 @@ export function AiServiceSection({ lang }: Props) {
               step: "4",
               title: t ? "Đính kèm ảnh, PDF và hỏi follow-up" : "Attach images/PDFs and ask follow-ups",
               desc: t
-                ? "Dùng kẹp giấy với model có capability phù hợp. UI có thể chứa nhiều attachment nhưng chỉ ảnh đầu tiên và PDF đầu tiên có dữ liệu gốc được gửi vào đường native; ảnh thêm chỉ có ghi chú, PDF thêm dùng text trích xuất. PDF gốc tối đa 5 MiB ở client; nên giữ ảnh không quá 5 MB để giảm payload, không coi đó là image cap được thực thi. Follow-up dùng lịch sử có giới hạn."
-                : "Use the paperclip with a model that has the matching capability. The UI can hold multiple attachments, but only the first image and first PDF with raw data reach native input; extra images become notes and extra PDFs use extracted text. Native PDFs have a 5 MiB client threshold; keep images within 5 MB as payload guidance, not an enforced image cap. Follow-ups use bounded history.",
+                ? `Dùng nút đính kèm với model hỗ trợ loại tệp. Mỗi yêu cầu nhận tối đa ${maxAttachments} tệp, mỗi ảnh tối đa ${maxImageMiB} MiB và mỗi PDF tối đa ${maxPdfMiB} MiB. Ứng dụng từ chối tệp vượt giới hạn. Yêu cầu chỉ gửi dữ liệu gốc của ảnh đầu tiên và PDF đầu tiên đủ điều kiện. Ảnh còn lại gửi dưới dạng ghi chú, PDF còn lại dùng văn bản đã trích xuất.`
+                : `Use the attachment button with a model that supports the file type. Each request accepts up to ${maxAttachments} attachments, with a ${maxImageMiB} MiB limit per image and a ${maxPdfMiB} MiB limit per PDF. The app rejects oversized files. Only the first eligible image and PDF include their original data. Additional images are represented by notes, and additional PDFs use extracted text.`,
             },
             {
               step: "5",
@@ -313,8 +317,8 @@ export function AiServiceSection({ lang }: Props) {
         <Callout type="warning">
           <p className="text-sm">
             {t
-              ? "Fallback None không nối thêm provider dự phòng cho model explicit đã resolve. Ngoài Gemini Only, custom provider đã resolve được thử riêng và không dùng fallback built-in; Gemini Only có thể bỏ qua lựa chọn custom để dùng các candidate Gemini. Nhưng None không xác minh model/credential: nếu Groq/OpenRouter đã chọn không có cấu hình, hoặc custom selection local không còn tồn tại/đã tắt, app có thể resolve sang candidate hoặc Assistant khác. Gemini Only vẫn có thể thử nhiều model Gemini. Provider disabled lọc auto/fallback, không bảo đảm chặn một lựa chọn explicit. Muốn giới hạn dữ liệu, chọn provider explicit có sẵn, đặt None, kiểm tra role kế thừa và provider thực tế; request thiếu capability có thể bị từ chối."
-              : "Fallback None does not append backup providers for a resolved explicit model. Outside Gemini Only, a resolved custom provider is tried alone without built-in fallback; Gemini Only can ignore the custom selection in favor of Gemini candidates. But None does not validate models/credentials: an unconfigured Groq/OpenRouter selection, or a missing/disabled local custom selection, can resolve to another candidate or the Assistant. Gemini Only can still try multiple Gemini models. Disabled providers are filtered from auto/fallback, not guaranteed to block an explicit selection. To limit data routing, choose an available explicit provider, set None, check inherited roles and the actual provider; a request without the required capability can be rejected."}
+              ? "Nếu chọn trực tiếp model của một nhà cung cấp tích hợp đã tắt, máy chủ từ chối yêu cầu trước khi thử nhà cung cấp dự phòng. Định tuyến tự động và dự phòng cũng bỏ qua nhà cung cấp đã tắt. Fallback None không thêm nhà cung cấp dự phòng cho model mà hệ thống đã xác định. Nếu không xác định được model yêu cầu, hệ thống vẫn có thể chọn một model khả dụng. Ngoài Gemini Only, nhà cung cấp tùy chỉnh đã xác định được thử riêng. Gemini Only có thể ưu tiên các model Gemini thay cho lựa chọn tùy chỉnh và có thể thử nhiều model Gemini. Kiểm tra lựa chọn của từng vai trò, khả năng xử lý tệp và nhà cung cấp thực tế trước khi dùng dữ liệu nhạy cảm."
+              : "If you explicitly select a model from a disabled built-in provider, the server rejects the request before trying any fallback. Automatic routing and fallbacks also skip disabled providers. Fallback None adds no backup provider for a resolved model. If the requested model cannot be resolved, the router can still choose one available model. Outside Gemini Only, a resolved custom provider is tried on its own. Gemini Only can use Gemini candidates instead of a custom selection and may try multiple Gemini models. Check each role’s selection, required capabilities, and the actual provider before using sensitive data."}
           </p>
         </Callout>
       </DocSection>
