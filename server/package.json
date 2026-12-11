@@ -22,7 +22,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:ci": "jest --runInBand",
-    "test:e2e": "node --test test/e2e-environment.test.cjs && jest --config jest-e2e.json --runInBand",
+    "test:e2e": "node --test test/e2e-environment.test.cjs && node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest-e2e.json --runInBand",
     "test:local-docker": "pwsh -NoProfile -File test/run-local-gate.ps1",
     "cleanup:local-docker": "pwsh -NoProfile -File test/cleanup-local-docker.ps1",
     "test:cov": "jest --coverage --runInBand",
@@ -58,7 +58,7 @@
     "class-validator": "^0.14.3",
     "helmet": "^8.1.0",
     "ioredis": "^5.10.1",
-    "mongodb": "^7.1.1",
+    "mongodb": "7.9.0",
     "mssql": "^12.2.0",
     "mysql2": "^3.24.2",
     "nestjs-pino": "^4.6.1",
@@ -110,6 +110,9 @@
     "typescript-eslint": "^8.20.0"
   },
   "overrides": {
+    "@google/genai": {
+      "protobufjs": "7.6.6"
+    },
     "@prisma/config": {
       "effect": "3.22.1"
     },
@@ -122,10 +125,17 @@
     "@nestjs/swagger": {
       "js-yaml": "5.4.1"
     },
+    "babel-plugin-istanbul": {
+      "test-exclude": "7.0.1"
+    },
+    "cross-spawn": "7.1.1",
     "flatted": "3.4.3",
     "form-data": "4.0.6",
+    "glob": "14.0.6",
     "handlebars": "4.7.10",
-    "deepmerge-ts": "^8.0.0"
+    "deepmerge-ts": "^8.0.0",
+    "minimatch@>=7 <11.0.10": "11.0.10",
+    "terser": "5.51.3"
   },
   "jest": {
     "moduleFileExtensions": [

@@ -481,7 +481,6 @@ async function withMongoConnection(MongoClient, url, lifecycle, operation) {
     serverSelectionTimeoutMS: 2000,
     connectTimeoutMS: 2000,
     socketTimeoutMS: 3000,
-    timeoutMS: 3000,
   });
   const controller = new AbortController();
   let ended;
