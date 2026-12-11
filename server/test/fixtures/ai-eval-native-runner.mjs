@@ -64,7 +64,6 @@ const mongoClient = (url) =>
     serverSelectionTimeoutMS: 2000,
     connectTimeoutMS: 2000,
     socketTimeoutMS: 3000,
-    timeoutMS: 3000,
   });
 
 async function cleanupReadback(runId) {
