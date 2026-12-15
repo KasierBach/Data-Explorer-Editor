@@ -60,7 +60,7 @@
     "helmet": "^8.1.0",
     "ioredis": "^5.10.1",
     "mongodb": "7.9.0",
-    "mssql": "^12.2.0",
+    "mssql": "^12.8.4",
     "mysql2": "^3.24.2",
     "nestjs-pino": "^4.6.1",
     "passport": "^0.7.0",
