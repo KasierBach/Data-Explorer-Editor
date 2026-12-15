@@ -457,7 +457,7 @@ describe('Pipelines API and separate DuckDB worker', () => {
         { cwd: workerRoot, timeout: 10_000, windowsHide: true },
       );
       await timedQuery(); // Warm the user's pool and query path before sampling.
-      const baseline = [];
+      const baseline: number[] = [];
       for (let index = 0; index < 6; index++) baseline.push(await timedQuery());
       const runId = await enqueueBenchmark();
       const started = performance.now();
