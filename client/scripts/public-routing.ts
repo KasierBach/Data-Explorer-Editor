@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 
-const appRoute = /^\/(?:login|forgot-password|legal-consent|onboarding|(?:sql-explorer|nosql-explorer|admin|teams|billing)(?:\/.*)?)$/;
+const appRoute = /^\/(?:login|forgot-password|legal-consent|onboarding|pipelines|pipelines-demo|(?:sql-explorer|nosql-explorer|admin|teams|billing)(?:\/.*)?)$/;
 const contentTypes: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 
 export function recoveryAssetPath(pathname: string): string | null {

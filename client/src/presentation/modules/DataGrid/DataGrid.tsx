@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import {
     useReactTable,
     getCoreRowModel,
@@ -14,7 +15,7 @@ import { Button } from '@/presentation/components/ui/button';
 import { Input } from '@/presentation/components/ui/input';
 import {
     RefreshCw, LayoutGrid, Download, Plus, Trash2,
-    FileJson, FileText, FileCode, Check, X, Upload, ArrowRightLeft, MoreHorizontal, PencilLine, GripVertical
+    FileJson, FileText, FileCode, Check, X, Upload, ArrowRightLeft, MoreHorizontal, PencilLine, GripVertical, Workflow
 } from 'lucide-react';
 import { FilterPopover } from './FilterPopover';
 import { TableDesigner } from './TableDesigner';
@@ -165,6 +166,7 @@ const DataGridRow = React.memo(({
 });
 
 export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) => {
+    const canNavigate = useInRouterContext();
     const {
         tabs,
         setTabPagination,
@@ -223,6 +225,13 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
         metadata, queryResult, isLoadingMeta, isLoadingData, isFetchingData,
         refetch, dbName, schema, cleanTableName, dialect,
     } = useDataGridData({ tableId, tabId, enabled: isActive, includeTotalCount, sortBy, sortOrder });
+    const pipelineDatabase = dbName || activeConnection?.database;
+    const pipelineSource = canNavigate && activeConnection?.type === 'postgres' && !queryExecutionDisabled &&
+        pipelineDatabase && schema && cleanTableName &&
+        (!tab?.metadata?.connectionId || tab.metadata.connectionId === activeConnection.id)
+        ? { connectionId: activeConnection.id, database: pipelineDatabase, schema, table: cleanTableName }
+        : undefined;
+    const createPipelineLabel = lang === 'vi' ? 'Tạo pipeline từ bảng' : 'Create pipeline from table';
     const tableName = cleanTableName || tableId;
     const exactTotalCount = queryResult?.countStatus === 'available' ? queryResult.totalCount : undefined;
     const estimatedTotalCount = exactTotalCount === undefined && (metadata?.rowCount ?? 0) > 0
@@ -839,6 +848,13 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
                                         </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end" className="w-52">
+                                        {pipelineSource && (
+                                            <DropdownMenuItem asChild className="gap-2 text-xs">
+                                                <Link to="/pipelines?view=saved" state={{ pipelineSource }}>
+                                                    <Workflow className="w-3 h-3" aria-hidden="true" /> {createPipelineLabel}
+                                                </Link>
+                                            </DropdownMenuItem>
+                                        )}
                                         <DropdownMenuItem onClick={() => exportCSV(exportCtx)} disabled={importExportDisabled} className="gap-2 text-xs">
                                             <FileText className="w-3 h-3" /> CSV
                                         </DropdownMenuItem>
@@ -953,6 +969,13 @@ export const DataGrid: React.FC<DataGridProps> = ({ tableId, tabId, isActive }) 
                         <Button variant="ghost" size="sm" onClick={() => setIsMigrationDialogOpen(true)} disabled={queryExecutionDisabled || importExportDisabled} className="h-7 text-[11px] gap-1 px-2 text-purple-500 hover:text-purple-600">
                             <ArrowRightLeft className="w-3 h-3" /> {text.transfer}
                         </Button>
+                        {pipelineSource && (
+                            <Button variant="ghost" size="sm" asChild className="h-7 px-2">
+                                <Link to="/pipelines?view=saved" state={{ pipelineSource }} aria-label={createPipelineLabel} title={createPipelineLabel}>
+                                    <Workflow className="w-3.5 h-3.5" aria-hidden="true" />
+                                </Link>
+                            </Button>
+                        )}
 
                         {editing.selectedRows.size > 0 && (
                             <Button variant="ghost" size="sm" onClick={editing.handleDeleteRows} disabled={editing.isSaving || rowEditsDisabled} className="h-7 text-[11px] gap-1 px-2 text-red-500 hover:text-red-600 hover:bg-red-500/10">

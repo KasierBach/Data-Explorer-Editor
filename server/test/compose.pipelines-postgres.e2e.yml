@@ -1,0 +1,45 @@
+services:
+  pipeline-source:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e-local-only
+      POSTGRES_DB: data_explorer_pipeline_source
+    ports:
+      - "127.0.0.1:15433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - type: bind
+        source: ./fixtures/pipelines-postgres/source.sql
+        target: /docker-entrypoint-initdb.d/10-source.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "e2e", "-d", "data_explorer_pipeline_source"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  pipeline-target:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e-local-only
+      POSTGRES_DB: data_explorer_pipeline_target
+    ports:
+      - "127.0.0.1:15434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - type: bind
+        source: ./fixtures/pipelines-postgres/target.sql
+        target: /docker-entrypoint-initdb.d/10-target.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "e2e", "-d", "data_explorer_pipeline_target"]
+      interval: 2s
+      timeout: 2s
+      retries: 15

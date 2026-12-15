@@ -23,6 +23,7 @@
     "test:watch": "jest --watch",
     "test:ci": "jest --runInBand",
     "test:e2e": "node --test test/e2e-environment.test.cjs && node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest-e2e.json --runInBand",
+    "test:pipelines:postgres": "node node_modules/jest/bin/jest.js --config jest-e2e.json --testRegex=pl08-spec.ts$ --runInBand --runTestsByPath test/pipelines-postgres.pl08-spec.ts",
     "test:local-docker": "pwsh -NoProfile -File test/run-local-gate.ps1",
     "cleanup:local-docker": "pwsh -NoProfile -File test/cleanup-local-docker.ps1",
     "test:cov": "jest --coverage --runInBand",

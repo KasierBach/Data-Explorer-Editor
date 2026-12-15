@@ -1,4 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+process.env.PIPELINE_WORKER_ROOT ??= join(tmpdir(), 'data-explorer-pipeline-browser-' + randomUUID());
 
 export default defineConfig({
   testDir: './full-stack',
