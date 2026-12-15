@@ -235,12 +235,12 @@ jobs:
       - run: npm run lint
       - name: Preserve unit coverage for existing server modules
         run: npm run test:cov -- '--collectCoverageFrom=**/*.(t|j)s' '--collectCoverageFrom=!pipelines/**' --coverageDirectory="$RUNNER_TEMP/server-unit-coverage"
-      - name: Require full server coverage with real Pipelines integration
-        timeout-minutes: 10
-        run: node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage --runInBand --config jest-ci-coverage.config.cjs
       - run: npm run build
       - name: Seal the full-stack server build
         run: node ../.github/scripts/server-ci-artifacts.mjs seal-build "$RUNNER_TEMP/server-build"
+      - name: Require full server coverage with real Pipelines integration
+        timeout-minutes: 10
+        run: node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage --runInBand --config jest-ci-coverage.config.cjs
       - name: Start network-isolated native evaluation fixtures
         id: native-eval-fixtures
         timeout-minutes: 4

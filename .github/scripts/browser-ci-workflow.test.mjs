@@ -777,18 +777,21 @@ test('Full-stack remains a one-worker Client/Server dependent gate and container
   assert.ok(scans.every((step) => containers.steps.indexOf(step) < publish.index));
 });
 
-test('Server coverage keeps the existing unit gate and requires real Pipelines integration before build', () => {
+test('Server coverage keeps the existing unit gate and requires real Pipelines integration before native replay', () => {
   const job = jobs.server;
   const unit = command(job, 'npm', 'run', 'test:cov');
   const integrated = command(job, 'node', '--experimental-vm-modules', 'node_modules/jest/bin/jest.js');
   const migrations = command(job, 'npx', 'prisma', 'migrate', 'deploy');
   const build = command(job, 'npm', 'run', 'build');
+  const seal = command(job, 'node', '../.github/scripts/server-ci-artifacts.mjs', 'seal-build');
+  const native = command(job, 'docker', 'compose', '--project-name', '$project', '-f', 'test/compose.ai-eval.yml', 'up');
   requiredStep(unit.step);
   requiredStep(integrated.step);
   assert.ok(unit.words.includes('--collectCoverageFrom=**/*.(t|j)s'));
   assert.ok(unit.words.includes('--collectCoverageFrom=!pipelines/**'));
   assert.deepEqual(integrated.words.slice(3), ['--coverage', '--runInBand', '--config', 'jest-ci-coverage.config.cjs']);
-  assert.ok(migrations.index < unit.index && unit.index < integrated.index && integrated.index < build.index);
+  assert.ok(migrations.index < unit.index && unit.index < build.index && build.index < seal.index);
+  assert.ok(seal.index < integrated.index && integrated.index < native.index);
 });
 
 test('Pipelines G3 exercises the scanned candidate images before publishing and preserves failure evidence', () => {

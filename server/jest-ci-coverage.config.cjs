@@ -13,12 +13,15 @@ const {
 
 module.exports = {
   rootDir: '.',
-  collectCoverageFrom: collectCoverageFrom.map((pattern) => 'src/' + pattern),
+  collectCoverageFrom: [
+    ...collectCoverageFrom.map((pattern) => 'src/' + pattern),
+    '!src/**/*.spec.ts',
+  ],
   coverageDirectory: resolve(__dirname, rootDir, coverageDirectory),
   coverageReporters,
   coverageThreshold,
   projects: [
-    { ...unitProject, displayName: 'unit', rootDir: resolve(__dirname, rootDir) },
+    { ...unitProject, displayName: 'unit', rootDir: __dirname, roots: [resolve(__dirname, rootDir)] },
     {
       ...integration,
       displayName: 'pipelines',
