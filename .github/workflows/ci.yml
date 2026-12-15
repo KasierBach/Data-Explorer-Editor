@@ -233,7 +233,11 @@ jobs:
         run: docker compose -f test/compose.e2e.yml -f test/compose.r03.yml -f test/compose.pipelines-postgres.e2e.yml up -d --wait
       - run: npx prisma migrate deploy
       - run: npm run lint
-      - run: npm run test:cov
+      - name: Preserve unit coverage for existing server modules
+        run: npm run test:cov -- '--collectCoverageFrom=**/*.(t|j)s' '--collectCoverageFrom=!pipelines/**' --coverageDirectory="$RUNNER_TEMP/server-unit-coverage"
+      - name: Require full server coverage with real Pipelines integration
+        timeout-minutes: 10
+        run: node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage --runInBand --config jest-ci-coverage.config.cjs
       - run: npm run build
       - name: Seal the full-stack server build
         run: node ../.github/scripts/server-ci-artifacts.mjs seal-build "$RUNNER_TEMP/server-build"
@@ -267,6 +271,7 @@ jobs:
           name: server-verification-${{ github.sha }}
           path: |
             server/coverage/
+            ${{ runner.temp }}/server-unit-coverage/coverage-summary.json
             server/e2e-results.json
             server/pipelines-postgres-results.json
             server/e2e.log

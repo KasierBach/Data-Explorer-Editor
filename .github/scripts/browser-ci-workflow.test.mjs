@@ -777,6 +777,20 @@ test('Full-stack remains a one-worker Client/Server dependent gate and container
   assert.ok(scans.every((step) => containers.steps.indexOf(step) < publish.index));
 });
 
+test('Server coverage keeps the existing unit gate and requires real Pipelines integration before build', () => {
+  const job = jobs.server;
+  const unit = command(job, 'npm', 'run', 'test:cov');
+  const integrated = command(job, 'node', '--experimental-vm-modules', 'node_modules/jest/bin/jest.js');
+  const migrations = command(job, 'npx', 'prisma', 'migrate', 'deploy');
+  const build = command(job, 'npm', 'run', 'build');
+  requiredStep(unit.step);
+  requiredStep(integrated.step);
+  assert.ok(unit.words.includes('--collectCoverageFrom=**/*.(t|j)s'));
+  assert.ok(unit.words.includes('--collectCoverageFrom=!pipelines/**'));
+  assert.deepEqual(integrated.words.slice(3), ['--coverage', '--runInBand', '--config', 'jest-ci-coverage.config.cjs']);
+  assert.ok(migrations.index < unit.index && unit.index < integrated.index && integrated.index < build.index);
+});
+
 test('Pipelines G3 exercises the scanned candidate images before publishing and preserves failure evidence', () => {
   const job = jobs.containers;
   const run = command(job, 'node', 'server/test/run-pipeline-g3.cjs');

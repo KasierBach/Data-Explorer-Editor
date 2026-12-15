@@ -107,7 +107,7 @@ describe('saved Pipelines workspace', () => {
         fireEvent.change(chooseStep, { target: { value: 'join' } });
         fireEvent.click(add);
         expect(screen.getByRole('alert')).toHaveTextContent('A join step requires a right data source.');
-        expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+        expect(screen.getByRole('button', { name: /^Save$/ })).toBeDisabled();
         fireEvent.change(chooseStep, { target: { value: 'cast' } });
         fireEvent.click(add);
         expect(screen.getByText('Unsaved changes')).toBeVisible();
@@ -153,7 +153,7 @@ describe('saved Pipelines workspace', () => {
         fireEvent.change(settings.getByLabelText('Value', { exact: true }), { target: { value: '15' } });
         fireEvent.change(valueType, { target: { value: 'number' } });
         fireEvent.change(settings.getByLabelText('Value', { exact: true }), { target: { value: '25' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
         await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
         expect(JSON.parse(String(put.mock.calls[0]?.[1].body)).graph.steps[1]).toMatchObject({
             kind: 'where', column: 'amount', op: 'ne', value: 25,
