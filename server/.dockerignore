@@ -1,6 +1,8 @@
 node_modules
+workers/pipelines/node_modules
 dist
 coverage
+output
 npm-debug.log
 .git
 .gitignore

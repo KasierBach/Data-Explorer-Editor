@@ -1,0 +1,111 @@
+# Synthetic runtime fixture for the same API and worker images that are scanned.
+services:
+  pipeline-tls:
+    image: ${PIPELINE_API_IMAGE:?Set PIPELINE_API_IMAGE to a local API image}
+    user: "0:0"
+    network_mode: none
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        umask 077
+        openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Pipeline fixture CA' \
+          -keyout /tmp/fixture-ca.key -out /trust/fixture-ca.crt
+        openssl req -new -newkey rsa:2048 -nodes -subj '/CN=pipeline-source' \
+          -keyout /server-tls/server.key -out /tmp/fixture.csr
+        printf '%s\n' 'subjectAltName=DNS:pipeline-source,DNS:pipeline-target' > /tmp/fixture.ext
+        openssl x509 -req -days 1 -in /tmp/fixture.csr -CA /trust/fixture-ca.crt \
+          -CAkey /tmp/fixture-ca.key -set_serial 1 -extfile /tmp/fixture.ext -out /server-tls/server.crt
+        chown 70:70 /server-tls/server.crt /server-tls/server.key
+        chmod 0644 /trust/fixture-ca.crt
+    volumes:
+      - pipeline-trust:/trust
+      - pipeline-server-tls:/server-tls
+
+  pipeline-source:
+    command: &postgres-tls ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/server-tls/server.crt", "-c", "ssl_key_file=/server-tls/server.key"]
+    volumes:
+      - pipeline-server-tls:/server-tls:ro
+    depends_on: &fixture-tls
+      pipeline-tls:
+        condition: service_completed_successfully
+
+  pipeline-target:
+    command: *postgres-tls
+    volumes:
+      - pipeline-server-tls:/server-tls:ro
+    depends_on: *fixture-tls
+
+  pipeline-migrate:
+    image: ${PIPELINE_API_IMAGE:?Set PIPELINE_API_IMAGE to a local API image}
+    entrypoint: ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+    environment:
+      DATABASE_URL: postgresql://e2e:e2e-local-only@postgres:5432/data_explorer_e2e
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  pipeline-api:
+    image: ${PIPELINE_API_IMAGE:?Set PIPELINE_API_IMAGE to a local API image}
+    environment: &runtime-env
+      DATABASE_URL: postgresql://e2e:e2e-local-only@postgres:5432/data_explorer_e2e
+      REDIS_URL: redis://redis:6379/15
+      JWT_SECRET: pipeline-container-fixture-access-secret
+      REFRESH_TOKEN_SECRET: pipeline-container-fixture-refresh-secret
+      ENCRYPTION_KEY: "pipeline-local-fixture-key-32b!!"
+      FRONTEND_URL: http://127.0.0.1:4173
+      API_PUBLIC_URL: http://pipeline-api:3001/api
+      ALLOW_INTERNAL_IPS: "true"
+      PIPELINE_WORKER_ROOT: /var/lib/data-explorer/pipelines
+      NODE_EXTRA_CA_CERTS: /trust/fixture-ca.crt
+    volumes:
+      - pipeline-artifacts:/var/lib/data-explorer/pipelines:ro
+      - pipeline-trust:/trust:ro
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3001/api/health/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      pipeline-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      pipeline-tls:
+        condition: service_completed_successfully
+
+  pipeline-worker:
+    image: ${PIPELINE_WORKER_IMAGE:?Set PIPELINE_WORKER_IMAGE to a local worker image}
+    init: true
+    environment: *runtime-env
+    stop_grace_period: 45s
+    volumes:
+      - pipeline-artifacts:/var/lib/data-explorer/pipelines
+      - pipeline-trust:/trust:ro
+    depends_on:
+      pipeline-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      pipeline-source:
+        condition: service_healthy
+      pipeline-target:
+        condition: service_healthy
+
+  pipeline-smoke:
+    image: ${PIPELINE_API_IMAGE:?Set PIPELINE_API_IMAGE to a local API image}
+    environment: *runtime-env
+    entrypoint: ["node", "/app/pipeline-container-smoke.cjs"]
+    volumes:
+      - pipeline-trust:/trust:ro
+      - type: bind
+        source: ./pipeline-container-smoke.cjs
+        target: /app/pipeline-container-smoke.cjs
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  pipeline-artifacts:
+  pipeline-trust:
+  pipeline-server-tls:

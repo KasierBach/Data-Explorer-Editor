@@ -156,6 +156,8 @@ model User {
   aiProviderConnections AiProviderConnection[]
   commentReactions      CommentReaction[]
   commentEvents         CommentEvent[]
+  pipelines             Pipeline[]
+  pipelineDatasets      PipelineDataset[]
 }
 
 model AiProviderConnection {
@@ -473,7 +475,162 @@ model Organization {
   dashboards    Dashboard[]
   erdWorkspaces ErdWorkspace[]
   commentEvents CommentEvent[]
+  pipelines     Pipeline[]
+  pipelineDatasets PipelineDataset[]
 
+}
+
+enum PipelineDatasetKind {
+  SAMPLE_ORDERS
+  SAMPLE_PRODUCTS
+  PARQUET_OUTPUT
+  POSTGRES_SOURCE
+  POSTGRES_OUTPUT
+}
+
+model PipelineDataset {
+  id             String              @id @default(uuid())
+  name           String
+  kind           PipelineDatasetKind
+  ownerId        String
+  owner          User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime             @default(now())
+  revokedAt      DateTime?
+  publishedRevision Int              @default(0)
+  activePublicationRevision Int?
+  postgresBinding Json?
+  publications   PipelinePublication[]
+
+  @@index([ownerId, organizationId, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+model Pipeline {
+  id             String            @id @default(uuid())
+  name           String
+  draft          Json
+  revision       Int               @default(1)
+  ownerId        String
+  owner          User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  versions       PipelineVersion[]
+  schedule       PipelineSchedule?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([ownerId, organizationId, updatedAt])
+  @@index([organizationId, updatedAt])
+}
+
+model PipelineVersion {
+  pipelineId String
+  pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  revision   Int
+  graph      Json
+  createdAt  DateTime @default(now())
+  runs       PipelineRun[]
+  checkpoint PipelineCheckpoint?
+  schedule   PipelineSchedule?
+
+  @@id([pipelineId, revision])
+}
+
+enum PipelineRunStatus {
+  QUEUED
+  RUNNING
+  CANCEL_REQUESTED
+  CANCELLED
+  SUCCEEDED
+  FAILED
+}
+
+enum PipelineRunTrigger {
+  MANUAL
+  SCHEDULE
+  BACKFILL
+}
+
+model PipelineSchedule {
+  pipelineId      String          @id
+  pipeline        Pipeline        @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  revision        Int
+  version         PipelineVersion @relation(fields: [pipelineId, revision], references: [pipelineId, revision], onDelete: Cascade)
+  generation      Int             @default(1)
+  timezone        String
+  localTime       String
+  enabled         Boolean         @default(false)
+  nextAt          DateTime?
+  lastSlotAt      DateTime?
+  lastOutcome     String?
+  updatedAt       DateTime
+
+  @@unique([pipelineId, revision])
+  @@index([enabled, nextAt])
+}
+
+model PipelineRun {
+  id             String            @id @default(uuid())
+  pipelineId     String
+  revision       Int
+  version        PipelineVersion   @relation(fields: [pipelineId, revision], references: [pipelineId, revision], onDelete: Cascade)
+  requestedBy    String
+  idempotencyKey String
+  retryOfId      String?           @unique
+  retryOf        PipelineRun?      @relation("PipelineRetry", fields: [retryOfId], references: [id], onDelete: SetNull)
+  retry          PipelineRun?      @relation("PipelineRetry")
+  attempt        Int               @default(1)
+  trigger        PipelineRunTrigger @default(MANUAL)
+  intervalStart  DateTime?
+  intervalEnd    DateTime?
+  inputFingerprint String?
+  status         PipelineRunStatus @default(QUEUED)
+  createdAt      DateTime          @default(now())
+  startedAt      DateTime?
+  deadlineAt     DateTime?
+  finishedAt     DateTime?
+  errorCode      String?
+  failedStepId   String?
+  candidateExpiresAt DateTime?
+  candidatePrunedAt DateTime?
+  publishedAt    DateTime?
+  manifest       Json?
+  incrementalCandidate Json?
+  checkpoint     PipelineCheckpoint?
+  publication    PipelinePublication?
+
+  @@unique([pipelineId, idempotencyKey])
+  @@index([status, createdAt])
+  @@index([status, deadlineAt])
+  @@index([requestedBy, status])
+  @@index([pipelineId, revision, intervalEnd, createdAt])
+  @@index([status, publishedAt, candidatePrunedAt, candidateExpiresAt], map: "PipelineRun_candidate_retention_idx")
+}
+
+model PipelineCheckpoint {
+  pipelineId String
+  revision   Int
+  version    PipelineVersion @relation(fields: [pipelineId, revision], references: [pipelineId, revision], onDelete: Cascade)
+  runId      String          @unique
+  run        PipelineRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  snapshot   Json
+  updatedAt  DateTime
+
+  @@id([pipelineId, revision])
+}
+
+model PipelinePublication {
+  datasetId      String
+  dataset        PipelineDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  revision       Int
+  runId          String          @unique
+  run            PipelineRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  outputStepId   String
+  publishedAt    DateTime        @default(now())
+
+  @@id([datasetId, revision])
 }
 
 model Teamspace {

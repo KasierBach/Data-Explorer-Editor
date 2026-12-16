@@ -25,6 +25,7 @@ import { SeedModule } from './seed/seed.module';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { MigrationModule } from './migration/migration.module';
+import { PipelinesModule } from './pipelines/pipelines.module';
 import { SavedQueriesModule } from './saved-queries/saved-queries.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
 import { ErdWorkspacesModule } from './erd-workspaces/erd-workspaces.module';
@@ -138,6 +139,7 @@ import { AiQualityModule } from './ai-quality/ai-quality.module';
     OtpModule,
     SeedModule,
     MigrationModule,
+    PipelinesModule,
     SavedQueriesModule,
     DashboardsModule,
     ErdWorkspacesModule,

@@ -16,6 +16,7 @@ function Get-LocalFixtureProjects {
     if ($Receipt.Gate -eq 'api') {
         $projects[$primary] += '-f', (Join-Path $PSScriptRoot 'compose.r03.yml')
     }
+    $projects[$primary] += '-f', (Join-Path $PSScriptRoot 'compose.pipelines-postgres.e2e.yml')
     return $projects
 }
 

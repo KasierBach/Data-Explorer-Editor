@@ -246,7 +246,7 @@ function stringValues(value) {
 }
 
 test('all same-run build producers and consumers use one exact Node patch', () => {
-  const ids = [...browserJobIds, 'server', 'full-stack'];
+  const ids = [...browserJobIds, 'server', 'full-stack', 'containers'];
   for (const id of ids) {
     const node = action(jobs[id], 'actions/setup-node').with;
     assert.equal(node['node-version'], '22.23.5', `${id} must not resolve a floating runner cache version`);
@@ -385,7 +385,7 @@ test('Each browser project has distinct JSON, blob and test-results outputs with
   assert.equal(actions(job, 'actions/upload-artifact').length, 1, 'Keep four outer artifacts rather than creating sixteen matrix jobs or uploads');
 });
 
-test('CI inherits all four unchanged browser projects, default safety settings and browser typecheck coverage', () => {
+test('CI inherits all four browser projects, Pipelines mobile coverage, and default safety settings', () => {
   assert.equal(ci.call.arguments.length, 1, 'Use one spread configuration so Playwright cannot concatenate the inherited build server');
   const inherited = one(ci.object.properties.filter(ts.isSpreadAssignment), 'base configuration spread');
   assert.equal(member(inherited.expression), 'baseConfig');
@@ -410,8 +410,8 @@ test('CI inherits all four unchanged browser projects, default safety settings a
   const expected = [
     ['chromium', 'Desktop Chrome', 'testIgnore', '/mobile-workspace\\.spec\\.ts/'],
     ['firefox', 'Desktop Firefox', 'testIgnore', '/mobile-workspace\\.spec\\.ts/'],
-    ['mobile-chrome', 'Pixel 7', 'testMatch', '/(?:mobile-workspace|public-pages|schema-keyboard-de10)\\.spec\\.ts/'],
-    ['mobile-webkit', 'iPhone 13', 'testMatch', '/(?:mobile-workspace|public-pages|schema-keyboard-de10)\\.spec\\.ts/'],
+    ['mobile-chrome', 'Pixel 7', 'testMatch', '/(?:mobile-workspace|public-pages|schema-keyboard-de10|pipelines-preview)\\.spec\\.ts/'],
+    ['mobile-webkit', 'iPhone 13', 'testMatch', '/(?:mobile-workspace|public-pages|schema-keyboard-de10|pipelines-preview)\\.spec\\.ts/'],
   ];
   assert.equal(projects.length, expected.length);
   projects.forEach((project, index) => {
@@ -682,9 +682,9 @@ test('Server and native replay checks preserve their separate fixtures and exact
   for (const script of ['prisma:generate', 'typecheck', 'lint', 'test:cov', 'build']) requiredStep(command(job, 'npm', 'run', script).step);
   const offline = command(job, 'node', '--test');
   for (const path of ['scripts/prisma-generate-safe.test.mjs', 'test/ai-execution-ledger-worker.test.cjs', 'scripts/ai-eval/native-replay.test.mjs', 'scripts/ai-eval/model-role-assessment.test.mjs', 'scripts/ai-eval/model-native-worker.test.mjs', 'test/ai-model-role-adapter.test.cjs', 'test/ai-model-role-live.test.cjs', 'test/ai-model-role-runner.test.cjs', 'test/ai-provider-model-catalog.test.cjs', 'test/ai-provider-model-live-runner.test.cjs']) assert.ok(offline.words.includes(path), `Retain ${path}`);
-  const fixture = command(job, 'docker', 'compose', '-f', 'test/compose.e2e.yml', '-f', 'test/compose.r03.yml', 'up');
+  const fixture = command(job, 'docker', 'compose', '-f', 'test/compose.e2e.yml', '-f', 'test/compose.r03.yml', '-f', 'test/compose.pipelines-postgres.e2e.yml', 'up');
   assert.ok(offline.index < fixture.index);
-  assert.deepEqual(fixture.words, ['docker', 'compose', '-f', 'test/compose.e2e.yml', '-f', 'test/compose.r03.yml', 'up', '-d', '--wait']);
+  assert.deepEqual(fixture.words, ['docker', 'compose', '-f', 'test/compose.e2e.yml', '-f', 'test/compose.r03.yml', '-f', 'test/compose.pipelines-postgres.e2e.yml', 'up', '-d', '--wait']);
   const native = command(job, 'docker', 'compose', '--project-name', '$project', '-f', 'test/compose.ai-eval.yml', 'up');
   assert.ok(fixture.index < native.index);
   assert.equal(native.step.id, 'native-eval-fixtures');
@@ -714,10 +714,13 @@ test('Server and native replay checks preserve their separate fixtures and exact
   assert.ok(words(e2e.step.run).includes('pipefail'));
   assert.deepEqual(e2e.words, ['npm', 'run', 'test:e2e', '--', '--detectOpenHandles', '--json', '--outputFile=e2e-results.json', '2>&1', '|', 'tee', 'e2e.log']);
   requiredStep(e2e.step);
-  const remove = command(job, 'docker', 'compose', '-f', 'test/compose.e2e.yml', '-f', 'test/compose.r03.yml', 'down');
+  const remove = command(job, 'docker', 'compose', '-f', 'test/compose.e2e.yml', '-f', 'test/compose.r03.yml', '-f', 'test/compose.pipelines-postgres.e2e.yml', 'down');
   assert.equal(condition(remove.step.if), 'always()');
   assert.deepEqual(remove.words.slice(-3), ['down', '--volumes', '--remove-orphans']);
   assert.ok(e2e.index < cleanup.index && e2e.index < remove.index);
+  const pipelines = command(job, 'npm', 'run', 'test:pipelines:postgres');
+  requiredStep(pipelines.step);
+  assert.ok(fixture.index < pipelines.index && pipelines.index < remove.index);
 });
 
 test('Full-stack remains a one-worker Client/Server dependent gate and container publication stays behind all gates', () => {
@@ -727,6 +730,7 @@ test('Full-stack remains a one-worker Client/Server dependent gate and container
   assert.equal(job.if, undefined);
   assert.equal(job.strategy, undefined);
   assert.equal(job.env.COMPOSE_PROJECT_NAME, 'data-explorer-browser-${{ github.run_id }}');
+  assert.equal(job.env.PIPELINE_POSTGRES_BROWSER, '1');
   assert.equal(literal(property(fullStack.object, 'workers')), 1);
   assert.equal(literal(property(fullStack.object, 'fullyParallel')), false);
   assert.equal(literal(property(fullStack.object, 'retries')), 0);
@@ -742,8 +746,8 @@ test('Full-stack remains a one-worker Client/Server dependent gate and container
   assert.ok(words(run.step.run).includes('pipefail'));
   requiredStep(run.step);
   command(job, 'npm', 'run', 'typecheck:browser');
-  const up = command(job, 'docker', 'compose', '-f', 'server/test/compose.e2e.yml', 'up');
-  const down = command(job, 'docker', 'compose', '-f', 'server/test/compose.e2e.yml', 'down');
+  const up = command(job, 'docker', 'compose', '-f', 'server/test/compose.e2e.yml', '-f', 'server/test/compose.pipelines-postgres.e2e.yml', 'up');
+  const down = command(job, 'docker', 'compose', '-f', 'server/test/compose.e2e.yml', '-f', 'server/test/compose.pipelines-postgres.e2e.yml', 'down');
   assert.ok(up.index < run.index && run.index < down.index);
   assert.equal(condition(down.step.if), 'always()');
   assert.deepEqual(down.words.slice(-3), ['down', '--volumes', '--remove-orphans']);
@@ -752,21 +756,73 @@ test('Full-stack remains a one-worker Client/Server dependent gate and container
   assert.equal(containers.if, undefined);
   assert.deepEqual(containers.permissions, { contents: 'read', packages: 'write' });
   const images = matchingCommands(containers, 'docker', 'build');
-  assert.equal(images.length, 2);
+  assert.equal(images.length, 3);
   assert.ok(images[0].words.includes('VITE_API_URL=$api_url'));
   assert.ok(images[0].words.includes('$image_prefix/client:${GITHUB_SHA}'));
   assert.ok(images[1].words.includes('$image_prefix/server:${GITHUB_SHA}'));
   assert.ok(images[0].step.env.PRODUCTION_API_URL.includes('vars.PRODUCTION_API_URL'));
   assert.equal(actions(containers, 'actions/download-artifact').length, 0, 'Production images must not use the mock browser build');
   const scans = actions(containers, 'aquasecurity/trivy-action');
-  assert.equal(scans.length, 2);
+  assert.equal(scans.length, 3);
+  assert.ok(images[2].words.includes('pipeline-worker'));
+  assert.ok(scans.some((step) => step.with['image-ref'].includes('/pipeline-worker:')));
   for (const scan of scans) {
     assert.equal(String(scan.with['exit-code']), '1');
     assert.equal(scan.with.severity, 'HIGH,CRITICAL');
+    assert.equal(String(scan.with['ignore-unfixed']), 'true');
+    assert.equal(scan.with['vuln-type'], 'os,library');
   }
   const publish = command(containers, 'docker', 'push', '$IMAGE_PREFIX/client:${GITHUB_SHA}');
   assert.equal(condition(publish.step.if), "github.event_name=='push'");
   assert.ok(scans.every((step) => containers.steps.indexOf(step) < publish.index));
+});
+
+test('Server coverage keeps the existing unit gate and requires real Pipelines integration before native replay', () => {
+  const job = jobs.server;
+  const unit = command(job, 'npm', 'run', 'test:cov');
+  const integrated = command(job, 'node', '--experimental-vm-modules', 'node_modules/jest/bin/jest.js');
+  const migrations = command(job, 'npx', 'prisma', 'migrate', 'deploy');
+  const build = command(job, 'npm', 'run', 'build');
+  const seal = command(job, 'node', '../.github/scripts/server-ci-artifacts.mjs', 'seal-build');
+  const native = command(job, 'docker', 'compose', '--project-name', '$project', '-f', 'test/compose.ai-eval.yml', 'up');
+  requiredStep(unit.step);
+  requiredStep(integrated.step);
+  assert.ok(unit.words.includes('--collectCoverageFrom=**/*.(t|j)s'));
+  assert.ok(unit.words.includes('--collectCoverageFrom=!pipelines/**'));
+  assert.deepEqual(integrated.words.slice(3), ['--coverage', '--runInBand', '--config', 'jest-ci-coverage.config.cjs']);
+  assert.ok(migrations.index < unit.index && unit.index < build.index && build.index < seal.index);
+  assert.ok(seal.index < integrated.index && integrated.index < native.index);
+});
+
+test('Pipelines G3 exercises the scanned candidate images before publishing and preserves failure evidence', () => {
+  const job = jobs.containers;
+  const run = command(job, 'node', 'server/test/run-pipeline-g3.cjs');
+  assert.deepEqual(run.words, [
+    'node', 'server/test/run-pipeline-g3.cjs',
+    '$IMAGE_PREFIX/server:${GITHUB_SHA}', '$IMAGE_PREFIX/pipeline-worker:${GITHUB_SHA}',
+    'output/pipelines-g3-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}',
+  ]);
+  assert.equal(run.step.id, 'pipelines-g3');
+  requiredStep(run.step);
+  const setup = action(job, 'actions/setup-node');
+  assert.ok(job.steps.indexOf(setup) < run.index);
+  assert.equal(setup.with['node-version'], '22.23.5');
+  const smoke = command(job, 'run', '--rm', '--no-deps', 'pipeline-smoke');
+  assert.ok(smoke.index < run.index);
+  const scans = actions(job, 'aquasecurity/trivy-action');
+  assert.ok(scans.every((step) => job.steps.indexOf(step) < run.index));
+  const upload = artifact(job, 'pipelines-g3');
+  assert.equal(condition(upload.if), "!cancelled()&&steps.pipelines-g3.outcome!='skipped'");
+  assert.equal(expressions(upload.with.name), 'pipelines-g3-' + runIdentity);
+  const folder = 'output/pipelines-g3-ci-${{github.run_id}}-${{github.run_attempt}}';
+  assert.deepEqual(expressions(upload.with.path).split('\n'), [
+    folder + '/summary.json', folder + '/restore/summary.json', folder + '/monitoring/summary.json',
+  ]);
+  assert.equal(upload.with['if-no-files-found'], 'error');
+  assert.equal(upload.with['retention-days'], 7);
+  const publish = command(job, 'docker', 'push', '$IMAGE_PREFIX/client:${GITHUB_SHA}');
+  assert.ok(run.index < job.steps.indexOf(upload) && job.steps.indexOf(upload) < publish.index);
+  assert.equal(condition(publish.step.if), "github.event_name=='push'");
 });
 
 test('Server seals one compiled dist and publishes only after successful E2E and ownership-aware cleanup', () => {
@@ -790,7 +846,7 @@ test('Server seals one compiled dist and publishes only after successful E2E and
   assert.equal(job.steps.at(-1), upload, 'A failed E2E or cleanup must never publish consumable Server dist');
   const e2e = command(job, 'npm', 'run', 'test:e2e');
   const cleanup = command(job, 'docker', 'compose', '--project-name', '$project', '-f', 'test/compose.ai-eval.yml', 'down');
-  const remove = command(job, 'docker', 'compose', '-f', 'test/compose.e2e.yml', '-f', 'test/compose.r03.yml', 'down');
+  const remove = command(job, 'docker', 'compose', '-f', 'test/compose.e2e.yml', '-f', 'test/compose.r03.yml', '-f', 'test/compose.pipelines-postgres.e2e.yml', 'down');
   assert.ok(seal.index < e2e.index && e2e.index < cleanup.index && e2e.index < remove.index);
   for (const step of [e2e.step, cleanup.step, remove.step]) assert.ok(step['continue-on-error'] === undefined || step['continue-on-error'] === false);
   const offline = command(job, 'node', '--test');
@@ -805,8 +861,7 @@ test('Full-stack consumes the exact Server artifact after generation instead of 
   assert.equal(serverCommands.filter((entry) => sequenceAt(entry.words, ['npm', 'run', 'build']) >= 0).length, 0, 'Full-stack must reuse Server dist, never rebuild it');
   assert.equal(serverCommands.filter((entry) => /\b(?:nest\s+build|tsc|npm\s+(?:exec|run)\s+build(?::[\w-]+)?)\b/.test(entry.line)).length, 0, 'No alternate Server compiler or build fallback');
   const installs = matchingCommands(job, 'npm', 'ci');
-  assert.equal(installs.length, 2);
-  assert.deepEqual(installs.map((entry) => workingDirectory(job, entry.step)).sort(), ['client', 'server']);
+  assert.deepEqual(installs.map((entry) => workingDirectory(job, entry.step)).sort(), ['client', 'server', 'server/workers/pipelines']);
   for (const entry of installs) { requiredStep(entry.step); assert.deepEqual(entry.words, ['npm', 'ci']); }
   const generate = command(job, 'npm', 'run', 'prisma:generate');
   assert.deepEqual(generate.words, ['npm', 'run', 'prisma:generate']);

@@ -1,0 +1,8 @@
+{
+  "name": "data-explorer-pipeline-worker",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1"
+  }
+}

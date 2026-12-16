@@ -56,6 +56,7 @@ $dockerEnv = @{
     E2E_DATABASE_URL = 'postgresql://e2e:e2e-local-only@127.0.0.1:15432/data_explorer_e2e'
     E2E_REDIS_URL = 'redis://127.0.0.1:16379/15'
     AI_EVAL_RUNNER_CONTAINER = $null
+    PIPELINE_POSTGRES_BROWSER = '1'
     PLAYWRIGHT_JSON_OUTPUT_NAME = (Join-Path $output 'browser-results.json')
 }
 $dockerEnv.DATABASE_URL = $dockerEnv.E2E_DATABASE_URL
@@ -88,8 +89,11 @@ try {
     }
     Invoke-GateStep node @('node_modules/prisma/build/index.js', 'migrate', 'deploy')
     $npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
+    Invoke-GateStep $npm @('ci', '--prefix', 'workers/pipelines')
     if ($Gate -eq 'api') {
+        Invoke-GateStep $npm @('run', 'build')
         Invoke-GateStep $npm @('run', 'test:e2e', '--', '--json', "--outputFile=$output/api-results.json")
+        Invoke-GateStep $npm @('run', 'test:pipelines:postgres', '--', '--json', "--outputFile=$output/pipelines-postgres-results.json")
     } else {
         Push-Location -LiteralPath $client
         try {
