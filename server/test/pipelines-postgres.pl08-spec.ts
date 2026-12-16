@@ -446,7 +446,9 @@ describe('PostgreSQL Pipelines with the native worker', () => {
     await sourceAdmin.query(
       `INSERT INTO ${incrementalFixture} SELECT * FROM fixture_input.incremental_orders`,
     );
-    await sourceAdmin.query(`GRANT SELECT ON ${incrementalFixture} TO pipeline_reader`);
+    await sourceAdmin.query(
+      `GRANT SELECT ON ${incrementalFixture} TO pipeline_reader`,
+    );
     const read = await registerConnection(
       source,
       true,
