@@ -148,7 +148,7 @@ export class PipelinePostgresSourceError extends Error {
   }
 }
 
-function sourceName(ref: SourceTable) {
+function validateSourceTable(ref: SourceTable) {
   for (const identifier of [ref.schema, ref.table]) {
     if (
       Buffer.byteLength(identifier) < 1 ||
@@ -167,6 +167,10 @@ function sourceName(ref: SourceTable) {
       'Select a table in an application schema.',
     );
   }
+}
+
+function sourceName(ref: SourceTable) {
+  validateSourceTable(ref);
   return strategy.quoteTable(ref.schema, ref.table);
 }
 
@@ -265,18 +269,34 @@ async function withSourceSnapshot<T>(
   }
 }
 
-async function loadSourceSchema(
-  client: PoolClient,
-  ref: SourceTable,
-  sqlName: string,
-) {
+async function loadSourceSchema(client: PoolClient, ref: SourceTable) {
+  // Resolve bound inputs through PostgreSQL before quoting catalog identifiers.
+  const {
+    rows: [relation],
+  } = await client.query<SourceTable & { relationId: string }>(
+    `SELECT c.oid::text AS "relationId", n.nspname AS schema, c.relname AS "table"
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.oid = pg_catalog.format('%I.%I', $1::text, $2::text)::pg_catalog.regclass`,
+    [ref.schema, ref.table],
+  );
+  if (
+    !relation ||
+    relation.schema !== ref.schema ||
+    relation.table !== ref.table
+  ) {
+    throw new PipelinePostgresSourceError(
+      'SOURCE_SCHEMA_CHANGED',
+      'The PostgreSQL source table is unavailable.',
+    );
+  }
+  const sqlName = sourceName(relation);
   await client.query(`LOCK TABLE ONLY ${sqlName} IN ACCESS SHARE MODE`);
   const snapshot = await client.query<CatalogColumn>(
     `SELECT c.oid::text AS "relationId", a.attname AS "columnName", t.typname AS "typeName",
       tn.nspname AS "typeSchema", pg_catalog.format_type(t.oid, a.atttypmod) AS "formattedType",
       pk.position::int AS "primaryPosition", a.attnotnull AS "notNull"
     FROM pg_catalog.pg_class c
-    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
     JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
     JOIN pg_catalog.pg_namespace tn ON tn.oid = t.typnamespace
@@ -287,10 +307,16 @@ async function loadSourceSchema(
       WHERE i.indrelid = c.oid AND i.indisprimary
         AND k.position <= i.indnkeyatts AND k.attnum = a.attnum
     ) pk ON true
-    WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = 'r'
+    WHERE c.oid = $1::oid AND c.relkind = 'r'
+      AND EXISTS (
+        SELECT 1 FROM pg_catalog.pg_locks l
+        WHERE l.locktype = 'relation' AND l.relation = c.oid
+          AND l.pid = pg_catalog.pg_backend_pid()
+          AND l.mode = 'AccessShareLock' AND l.granted
+      )
     ORDER BY a.attnum
     LIMIT ${maxSourceColumns + 1}`,
-    [ref.schema, ref.table],
+    [relation.relationId],
   );
   if (!snapshot.rows.length || snapshot.rows.length > maxSourceColumns) {
     throw new PipelinePostgresSourceError(
@@ -309,15 +335,18 @@ async function loadSourceSchema(
     );
   }
   return {
-    relationId: snapshot.rows[0].relationId,
-    columns: snapshot.rows.map((column) => ({
-      name: column.columnName,
-      type: duckDbType(column),
-    })),
-    primaryKey,
-    notNullColumns: snapshot.rows
-      .filter((column) => column.notNull)
-      .map((column) => column.columnName),
+    sqlName,
+    schema: {
+      relationId: snapshot.rows[0].relationId,
+      columns: snapshot.rows.map((column) => ({
+        name: column.columnName,
+        type: duckDbType(column),
+      })),
+      primaryKey,
+      notNullColumns: snapshot.rows
+        .filter((column) => column.notNull)
+        .map((column) => column.columnName),
+    },
   };
 }
 
@@ -326,9 +355,11 @@ export function inspectPipelinePostgresSource(
   ref: SourceTable,
   deadline: number,
 ) {
-  const sqlName = sourceName(ref);
-  return withSourceSnapshot(pool, deadline, (client) =>
-    loadSourceSchema(client, ref, sqlName),
+  validateSourceTable(ref);
+  return withSourceSnapshot(
+    pool,
+    deadline,
+    async (client) => (await loadSourceSchema(client, ref)).schema,
   );
 }
 
@@ -347,7 +378,7 @@ export async function stagePipelinePostgresSource(
   ) {
     throw new RangeError('Invalid PostgreSQL source budget.');
   }
-  const sqlName = sourceName(ref);
+  validateSourceTable(ref);
   const file = await open(destination, 'wx');
   let complete = false;
   try {
@@ -355,7 +386,10 @@ export async function stagePipelinePostgresSource(
       pool,
       budget.deadline,
       async (client, refreshDeadline) => {
-        const current = await loadSourceSchema(client, ref, sqlName);
+        const { sqlName, schema: current } = await loadSourceSchema(
+          client,
+          ref,
+        );
         if (!comparePipelinePostgresSchema(expected, current).compatible) {
           throw new PipelinePostgresSourceError(
             'SOURCE_SCHEMA_CHANGED',

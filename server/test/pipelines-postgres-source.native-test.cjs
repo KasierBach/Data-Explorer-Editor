@@ -93,6 +93,38 @@ test('PL-08 stages raw exact bigint and decimal with typed UTC metadata and an e
   });
 });
 
+test('PL-08 resolves a case-sensitive relation with a quoted name', async () => {
+  const ref = { schema: 'fixture_input', table: 'December "Orders"' };
+  const table = 'fixture_input."December ""Orders"""';
+  await admin.query(`CREATE TABLE ${table} ("Order ID" bigint PRIMARY KEY)`);
+  try {
+    await admin.query(`INSERT INTO ${table} VALUES (12)`);
+    await admin.query(`GRANT SELECT ON ${table} TO pipeline_reader`);
+    await withFile(async (destination) => {
+      const schema = await inspectPipelinePostgresSource(
+        pool,
+        ref,
+        limit().deadline,
+      );
+      assert.deepEqual(schema.primaryKey, ['Order ID']);
+      const result = await stagePipelinePostgresSource(
+        pool,
+        ref,
+        schema,
+        destination,
+        limit(),
+      );
+      assert.equal(result.rows, 1);
+      assert.equal(
+        JSON.parse(await readFile(destination, 'utf8'))['Order ID'],
+        12,
+      );
+    });
+  } finally {
+    await admin.query(`DROP TABLE ${table}`);
+  }
+});
+
 test('PL-08 keeps one ordered source snapshot across batches while a source row is updated', async () => {
   await withFile(async (destination) => {
     const schema = await inspectPipelinePostgresSource(
