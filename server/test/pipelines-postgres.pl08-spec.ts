@@ -64,6 +64,9 @@ describe('PostgreSQL Pipelines with the native worker', () => {
   let worker: ChildProcess | undefined;
   let workerClosed: Promise<void> | undefined;
   let workerError = '';
+  const incrementalTable = `incremental_orders_${randomUUID().replaceAll('-', '')}`;
+  const incrementalFixture = `fixture_input."${incrementalTable}"`;
+  let incrementalFixtureCreated = false;
 
   const api = () => {
     const server = request(app.getHttpServer());
@@ -166,6 +169,9 @@ describe('PostgreSQL Pipelines with the native worker', () => {
     await workerClosed;
     try {
       if (ownerId) await prisma.user.delete({ where: { id: ownerId } });
+      if (incrementalFixtureCreated) {
+        await sourceAdmin.query(`DROP TABLE ${incrementalFixture}`);
+      }
     } finally {
       if (oldWorkerRoot === undefined) delete process.env.PIPELINE_WORKER_ROOT;
       else process.env.PIPELINE_WORKER_ROOT = oldWorkerRoot;
@@ -433,6 +439,14 @@ describe('PostgreSQL Pipelines with the native worker', () => {
   }, 80_000);
 
   it('PL-09 advances one exact checkpoint only when incremental results are published', async () => {
+    await sourceAdmin.query(
+      `CREATE TABLE ${incrementalFixture} (LIKE fixture_input.incremental_orders INCLUDING ALL)`,
+    );
+    incrementalFixtureCreated = true;
+    await sourceAdmin.query(
+      `INSERT INTO ${incrementalFixture} SELECT * FROM fixture_input.incremental_orders`,
+    );
+    await sourceAdmin.query(`GRANT SELECT ON ${incrementalFixture} TO pipeline_reader`);
     const read = await registerConnection(
       source,
       true,
@@ -454,7 +468,7 @@ describe('PostgreSQL Pipelines with the native worker', () => {
       connectionId: read.id,
       database: source.database,
       schema: source.schema,
-      table: 'incremental_orders',
+      table: incrementalTable,
     });
     const productsId = await dataset('SAMPLE_PRODUCTS', 'Product labels');
     const destinationId = await dataset(
@@ -606,9 +620,9 @@ describe('PostgreSQL Pipelines with the native worker', () => {
     expect(await rows(1)).toEqual(total('60.00', '3'));
 
     await sourceAdmin.query(
-      `UPDATE fixture_input.incremental_orders SET amount = 11 WHERE order_id = 1`,
+      `UPDATE ${incrementalFixture} SET amount = 11 WHERE order_id = 1`,
     );
-    await sourceAdmin.query(`INSERT INTO fixture_input.incremental_orders
+    await sourceAdmin.query(`INSERT INTO ${incrementalFixture}
       VALUES (2, 2, 101, '2026-12-03 09:00:00.000002+09', 40)`);
     const second = await enqueue();
     expect(second).toMatchObject({ status: 'SUCCEEDED', errorCode: null });
@@ -638,7 +652,7 @@ describe('PostgreSQL Pipelines with the native worker', () => {
     expect(await rows(2)).toEqual(total('101.00', '4'));
     expect(await rows(1)).toEqual(total('60.00', '3'));
 
-    await sourceAdmin.query(`UPDATE fixture_input.incremental_orders
+    await sourceAdmin.query(`UPDATE ${incrementalFixture}
       SET amount = 22, changed_at = '2026-12-03 00:00:00.000003+00'
       WHERE order_id = 2 AND shard = 0`);
     await targetAdmin.query(
@@ -693,7 +707,7 @@ describe('PostgreSQL Pipelines with the native worker', () => {
       },
     });
     await sourceAdmin.query(
-      'ALTER TABLE fixture_input.incremental_orders DROP COLUMN amount',
+      `ALTER TABLE ${incrementalFixture} DROP COLUMN amount`,
     );
     expect((await api().get(schemaPath).expect(200)).body.data).toMatchObject({
       compatible: false,
