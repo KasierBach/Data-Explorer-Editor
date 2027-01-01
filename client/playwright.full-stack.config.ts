@@ -7,6 +7,7 @@ process.env.PIPELINE_WORKER_ROOT ??= join(tmpdir(), 'data-explorer-pipeline-brow
 
 export default defineConfig({
   testDir: './full-stack',
+  globalSetup: './full-stack/support/frontend-ready.ts',
   timeout: 60_000,
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
@@ -30,7 +31,7 @@ export default defineConfig({
     {
       env: { VITE_API_URL: 'http://127.0.0.1:3001/api' },
       command: 'npm run dev -- --host 127.0.0.1 --port 4173',
-      url: 'http://127.0.0.1:4173',
+      url: 'http://127.0.0.1:4173/login',
       reuseExistingServer: false,
       timeout: 180_000,
     },

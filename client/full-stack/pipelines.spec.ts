@@ -69,6 +69,16 @@ async function connectFixturePostgres(page: Page, token: string, data: Record<st
     return payload.data.id;
 }
 
+async function expectPipelineRunStatus(runId: string, status: 'SUCCEEDED' | 'FAILED') {
+    await expect.poll(async () => {
+        const run = await prisma.pipelineRun.findUnique({
+            where: { id: runId },
+            select: { status: true },
+        });
+        return run?.status;
+    }, { timeout: 20_000 }).toBe(status);
+}
+
 test.beforeAll(async () => {
     if (
         dirname(fixtureRoot) !== resolve(tmpdir()) ||
@@ -115,7 +125,7 @@ test.afterAll(async () => {
     }
 });
 
-test('edits and runs a saved pipeline through the real worker and opens a published version', async ({ page }, testInfo) => {
+test('cancels, retries and publishes a saved pipeline through the real worker', async ({ page }, testInfo) => {
     await loginPipelineFixture(page);
     await page.goto('/pipelines');
     await page.getByRole('link', { name: 'Saved pipelines' }).click();
@@ -134,18 +144,7 @@ test('edits and runs a saved pipeline through the real worker and opens a publis
     await page.reload();
     const retryRunId = new URL(page.url()).searchParams.get('run');
     if (!retryRunId) throw new Error('Reload lost the selected retry');
-    await expect
-        .poll(
-            async () =>
-                (
-                    await prisma.pipelineRun.findUnique({
-                        where: { id: retryRunId },
-                        select: { status: true },
-                    })
-                )?.status,
-            { timeout: 20_000 },
-        )
-        .toBe('SUCCEEDED');
+    await expectPipelineRunStatus(retryRunId, 'SUCCEEDED');
     await expect(page.getByRole('heading', { name: 'Succeeded', exact: true })).toBeVisible();
     await expect(page.getByText(/Version 1 · Attempt 2/).first()).toBeVisible();
 
@@ -163,7 +162,68 @@ test('edits and runs a saved pipeline through the real worker and opens a publis
     expect((await readFile(localFile)).subarray(0, 4).toString('ascii')).toBe('PAR1');
     await downloaded.delete();
 
+    const published = await prisma.pipelinePublication.findUniqueOrThrow({
+        where: { runId: retryRunId },
+        select: { revision: true },
+    });
+    expect(published.revision).toBe(1);
+    await testInfo.attach('synthetic-demo', {
+        contentType: 'application/json',
+        body: JSON.stringify({
+            cancelledRunId: new URL(cancelledUrl).searchParams.get('run'),
+            publishedRunId: retryRunId,
+            publicationRevision: published.revision,
+            verifiedAmount: '1840000.00',
+        }),
+    });
+});
+
+test('keeps the prior publication when a new revision fails a quality rule', async ({ page }, testInfo) => {
+    const token = await loginPipelineFixture(page);
+    const headers = { Authorization: `Bearer ${token}`, 'X-Requested-With': 'XMLHttpRequest' };
+    async function post<T>(path: string, data: Record<string, unknown>): Promise<T> {
+        const response = await page.request.post('http://127.0.0.1:3001/api/pipelines' + path, { headers, data });
+        expect(response.status(), path).toBe(201);
+        const payload: { data: T } = await response.json();
+        return payload.data;
+    }
+
+    // Seed this test through the real API and worker so it can run by itself.
+    const orders = await post<{ id: string }>('/datasets', { name: 'Quality orders', kind: 'SAMPLE_ORDERS' });
+    const output = await post<{ id: string }>('/datasets', { name: 'Quality output', kind: 'PARQUET_OUTPUT' });
+    const pipeline = await post<{ id: string; revision: number }>('', {
+        name: 'Quality revision fixture',
+        graph: {
+            format: 1,
+            steps: [
+                { id: 'orders', kind: 'source', datasetId: orders.id },
+                { id: 'valid', kind: 'filter', input: 'orders', equals: false },
+                {
+                    id: 'summary',
+                    kind: 'aggregate',
+                    input: 'valid',
+                    groupBy: ['product_id'],
+                    metrics: [{ op: 'sum', column: 'amount', as: 'revenue' }],
+                },
+                { id: 'quality', kind: 'quality', input: 'summary', rule: 'minRows', minimum: 1 },
+                { id: 'output', kind: 'output', input: 'quality', datasetId: output.id },
+            ],
+        },
+    });
+    const pipelinePath = '/' + pipeline.id;
+    await post(pipelinePath + '/versions', { revision: pipeline.revision });
+    startPipelineWorker();
+    const publishedRun = await post<{ id: string }>(pipelinePath + '/runs', {
+        revision: pipeline.revision,
+        idempotencyKey: randomUUID(),
+    });
+    await expectPipelineRunStatus(publishedRun.id, 'SUCCEEDED');
+    await post(pipelinePath + '/runs/' + publishedRun.id + '/publish', { expectedRevision: 0 });
+
     await page.setViewportSize({ width: 390, height: 844 });
+    const saved = new URLSearchParams({ view: 'saved', pipeline: pipeline.id, run: publishedRun.id });
+    await page.goto('/pipelines?' + saved);
+    await expect(page.getByRole('heading', { name: 'Succeeded', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Pipeline flow', exact: true }).click();
     await page
         .getByRole('list', { name: 'Pipeline steps' })
@@ -175,43 +235,32 @@ test('edits and runs a saved pipeline through the real worker and opens a publis
     await expect.poll(() => page.url()).not.toBe(previousUrl);
     const failedRunId = new URL(page.url()).searchParams.get('run');
     if (!failedRunId) throw new Error('Run URL did not include the saved revision run');
-    await expect
-        .poll(
-            async () =>
-                (
-                    await prisma.pipelineRun.findUnique({
-                        where: { id: failedRunId },
-                        select: { status: true },
-                    })
-                )?.status,
-            { timeout: 20_000 },
-        )
-        .toBe('FAILED');
+    await expectPipelineRunStatus(failedRunId, 'FAILED');
     await expect(page.getByRole('heading', { name: 'Failed', exact: true })).toBeVisible();
     await expect(page.getByText('The data failed a quality rule.')).toBeVisible();
-    await page.getByRole('button', { name: /Succeeded.*Version 1.*Attempt 2/ }).click();
+    await expect(page.getByRole('button', { name: 'Publish output', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: /Succeeded.*Version 1.*Attempt 1/ }).click();
     await expect(page.getByRole('heading', { name: 'Succeeded', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'View published output', exact: true }).click();
     await expect(page.getByRole('table', { name: 'Published output preview' })).toContainText('1840000.00');
     await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
         .toBeLessThanOrEqual(1);
-    const published = await prisma.pipelinePublication.findUniqueOrThrow({
-        where: { runId: retryRunId },
-        select: { revision: true },
+    const publicationState = await prisma.pipelineDataset.findUniqueOrThrow({
+        where: { id: output.id },
+        select: { publishedRevision: true, activePublicationRevision: true },
     });
+    expect(publicationState).toEqual({ publishedRevision: 1, activePublicationRevision: 1 });
     const failed = await prisma.pipelineRun.findUniqueOrThrow({
         where: { id: failedRunId },
         select: { errorCode: true, failedStepId: true, revision: true },
     });
-    expect(published.revision).toBe(1);
     expect(failed).toEqual({ errorCode: 'QUALITY_FAILED', failedStepId: 'quality', revision: 2 });
-    await testInfo.attach('synthetic-demo', {
+    await testInfo.attach('quality-failure', {
         contentType: 'application/json',
         body: JSON.stringify({
-            cancelledRunId: new URL(cancelledUrl).searchParams.get('run'),
-            publishedRunId: retryRunId,
-            publicationRevision: published.revision,
+            publishedRunId: publishedRun.id,
+            publicationRevision: publicationState.publishedRevision,
             verifiedAmount: '1840000.00',
             failedRunId,
             failed,

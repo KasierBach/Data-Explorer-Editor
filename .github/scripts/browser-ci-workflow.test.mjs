@@ -825,6 +825,46 @@ test('Pipelines G3 exercises the scanned candidate images before publishing and 
   assert.equal(condition(publish.step.if), "github.event_name=='push'");
 });
 
+test('Pipelines image smoke stops before touching a fixture when ownership cannot be established', () => {
+  const { step } = command(jobs.containers, 'run', '--rm', '--no-deps', 'pipeline-smoke');
+  for (const [scenario, listedContainer, inventoryExit, expectedExit] of [
+    ['unavailable inventory', '', '42', 42],
+    ['existing fixture', 'fixture-container', '0', 1],
+    ['empty inventory', '', '0', 0],
+  ]) {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-c', `
+      PATH=
+      docker() {
+        if [ "$1" = ps ]; then
+          printf '%s\n' "$SMOKE_LISTED_CONTAINER"
+          return "$SMOKE_INVENTORY_EXIT"
+        fi
+        printf '%s\n' "$*"
+      }
+      ${step.run}
+    `], {
+      encoding: 'utf8',
+      timeout: 10_000,
+      env: {
+        ...process.env,
+        IMAGE_PREFIX: 'fixture.invalid/pipelines',
+        GITHUB_SHA: 'a'.repeat(40),
+        GITHUB_RUN_ID: '123',
+        GITHUB_RUN_ATTEMPT: '2',
+        SMOKE_LISTED_CONTAINER: listedContainer,
+        SMOKE_INVENTORY_EXIT: inventoryExit,
+      },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, expectedExit, scenario);
+    if (expectedExit === 0) {
+      assert.match(result.stdout, / up --detach --wait .*[\s\S]* run --rm --no-deps pipeline-smoke[\s\S]* down --volumes --remove-orphans/);
+    } else {
+      assert.equal(result.stdout, '', scenario);
+    }
+  }
+});
+
 test('Server seals one compiled dist and publishes only after successful E2E and ownership-aware cleanup', () => {
   const job = jobs.server;
   const build = command(job, 'npm', 'run', 'build');
@@ -892,9 +932,10 @@ test('Full-stack consumes the exact Server artifact after generation instead of 
   assert.equal(workingDirectory(job, migrations.step), 'server');
   requiredStep(migrations.step);
   assert.ok(install.index < migrations.index && migrations.index < run.index);
+  assert.equal(literal(property(fullStack.object, 'globalSetup')), './full-stack/support/frontend-ready.ts');
   assert.deepEqual(literal(property(fullStack.object, 'webServer')), [
     { command: 'node ../server/test/full-stack-server.cjs', url: 'http://127.0.0.1:3001/api/health', reuseExistingServer: false, timeout: 180000, gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 } },
-    { env: { VITE_API_URL: 'http://127.0.0.1:3001/api' }, command: 'npm run dev -- --host 127.0.0.1 --port 4173', url: 'http://127.0.0.1:4173', reuseExistingServer: false, timeout: 180000 },
+    { env: { VITE_API_URL: 'http://127.0.0.1:3001/api' }, command: 'npm run dev -- --host 127.0.0.1 --port 4173', url: 'http://127.0.0.1:4173/login', reuseExistingServer: false, timeout: 180000 },
   ], 'Keep separate full-stack application fixtures, not the mock browser build');
   const fixture = parseSource('server/test/full-stack-server.cjs');
   const dist = one(nodes(fixture, (node) => ts.isCallExpression(node) && member(node.expression) === 'require' && node.arguments[0]?.text === '../dist/src/main.js'), 'compiled full-stack Server fixture');

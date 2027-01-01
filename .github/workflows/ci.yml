@@ -423,7 +423,8 @@ jobs:
           export PIPELINE_API_IMAGE="$IMAGE_PREFIX/server:${GITHUB_SHA}"
           export PIPELINE_WORKER_IMAGE="$IMAGE_PREFIX/pipeline-worker:${GITHUB_SHA}"
           project="pipeline-image-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          test -z "$(docker ps -a --filter "label=com.docker.compose.project=$project" --format '{{.ID}}')"
+          existing_containers="$(docker ps -a --filter "label=com.docker.compose.project=$project" --format '{{.ID}}')"
+          test -z "$existing_containers"
           compose=(docker compose -p "$project" -f server/test/compose.e2e.yml -f server/test/compose.pipelines-postgres.e2e.yml -f server/test/compose.pipelines-runtime.e2e.yml)
           cleanup() {
             code=$?
