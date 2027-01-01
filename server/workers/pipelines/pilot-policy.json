@@ -1,0 +1,13 @@
+{
+  "backup": {
+    "intervalHours": 12,
+    "retainDays": 14,
+    "rpoHours": 24,
+    "rtoMinutes": 60
+  },
+  "alert": {
+    "queueAgeSeconds": { "warning": 60, "critical": 180 },
+    "memoryPercent": { "warning": 80, "critical": 90 },
+    "artifactDiskPercent": { "warning": 80, "critical": 90 }
+  }
+}

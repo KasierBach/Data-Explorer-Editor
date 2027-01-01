@@ -38,6 +38,9 @@ const TeamPage = lazy(() => import('@/presentation/pages/TeamPage').then((m) => 
 const BillingReturnPage = lazy(() => import('@/presentation/pages/BillingReturnPage').then((m) => ({ default: m.BillingReturnPage })))
 const LegalConsentPage = lazy(() => import('@/presentation/pages/LegalPages').then((m) => ({ default: m.LegalConsentPage })))
 
+const PipelinesPage = lazy(() => import('@/presentation/pages/PipelinesPage').then((m) => ({ default: m.PipelinesPage })))
+const PipelinesDemoPage = lazy(() => import('@/presentation/pages/PipelinesPage').then((m) => ({ default: m.PipelinesDemoPage })))
+
 const publicRoutes = listPublicRoutes();
 
 function RouteFallback() {
@@ -119,6 +122,8 @@ export function App() {
                 <Route path="/forgot-password" element={<RedirectIfAuth><ForgotPasswordPage /></RedirectIfAuth>} />
                 <Route path="/legal-consent" element={<RequireAuth><LegalConsentPage /></RequireAuth>} />
                 <Route path="/onboarding" element={<RequireAuth><OnboardingPage /></RequireAuth>} />
+                <Route path="/pipelines" element={<RequireAuth><PipelinesPage /></RequireAuth>} />
+                <Route path="/pipelines-demo" element={<PipelinesDemoPage />} />
                 <Route path="/teams" element={<RequireAuth><TeamPage /></RequireAuth>} />
                 <Route path="/billing/return" element={<RequireAuth><BillingReturnPage /></RequireAuth>} />
 

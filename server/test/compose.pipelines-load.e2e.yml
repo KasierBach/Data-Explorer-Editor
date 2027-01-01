@@ -1,0 +1,26 @@
+# Apply after the synthetic runtime overlay. Set limits only on the two measured services.
+services:
+  pipeline-api:
+    cpus: 0.5
+    mem_limit: 512m
+
+  pipeline-worker:
+    cpus: 1
+    mem_limit: 512m
+
+  pipeline-load:
+    profiles: ["load"]
+    image: ${PIPELINE_API_IMAGE:?Set PIPELINE_API_IMAGE to a local API image}
+    environment:
+      DATABASE_URL: postgresql://e2e:e2e-local-only@postgres:5432/data_explorer_e2e
+      API_PUBLIC_URL: http://pipeline-api:3001/api
+      NODE_EXTRA_CA_CERTS: /trust/fixture-ca.crt
+    entrypoint: ["node", "/app/pipeline-container-load.cjs"]
+    volumes:
+      - pipeline-trust:/trust:ro
+      - type: bind
+        source: ./pipeline-container-load.cjs
+        target: /app/pipeline-container-load.cjs
+        read_only: true
+        bind:
+          create_host_path: false

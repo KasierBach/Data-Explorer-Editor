@@ -208,6 +208,22 @@ export function UiTourSection({ lang }: Props) {
                 {renderStops(dashboardStops.map(([where, what, why]) => ({ where, what, why })))}
             </DocSection>
 
+            <DocSection title={t ? 'Pipelines — từ nguồn tới bản công bố' : 'Pipelines — from source to publication'}>
+                <Prose>
+                    {t
+                        ? 'Mở Pipelines cạnh bộ chuyển SQL và NoSQL. Chọn từng bước để xem cấu hình. Trong Lượt chạy, xem số dòng vào, số dòng ra, thời gian và dữ liệu mẫu của bước được chọn.'
+                        : 'Open Pipelines beside the SQL and NoSQL switch. Select a step to inspect its settings. Runs shows input counts, output counts, timing and a preview for the selected step.'}
+                </Prose>
+                <Prose>
+                    {t
+                        ? 'Trong workspace đã đăng nhập, chọn PostgreSQL hoặc Parquet mẫu làm nguồn. Sau khi chạy xong, công bố kết quả và mở Dashboard theo phiên bản. Với đồng bộ tăng dần, dùng Kiểm tra schema, chọn cột mốc và khoảng đọc lại. Lịch chạy gắn với phiên bản đã chốt. Backfill cho xem kết quả của khoảng đã chọn.'
+                        : 'In the signed-in workspace, choose PostgreSQL or sample Parquet as input. Publish a successful result and open its versioned dashboard. For incremental sync, check the schema and choose a watermark and lookback. Daily schedules use a sealed version. Backfill previews the selected interval.'}
+                </Prose>
+                <a href={t ? '/pipelines-demo' : '/pipelines-demo?lang=en'} className="font-medium text-primary underline underline-offset-4">
+                    {t ? 'Thử Pipeline với dữ liệu mô phỏng' : 'Try Pipelines with synthetic data'}
+                </a>
+            </DocSection>
+
             <DocSection title={t ? '5. Các vùng khác — tóm tắt nhanh' : '5. Other areas — quick reference'}>
                 <div className="grid gap-4 md:grid-cols-2">
                     {[

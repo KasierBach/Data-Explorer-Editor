@@ -1,0 +1,36 @@
+# Apply after the synthetic runtime overlay. Only this Compose project's artifact volume is bounded.
+services:
+  pipeline-api:
+    cpus: 0.5
+    mem_limit: 512m
+
+  pipeline-worker:
+    cpus: 1
+    mem_limit: 512m
+
+  pipeline-t11:
+    profiles: ["faults"]
+    image: ${PIPELINE_API_IMAGE:?Set PIPELINE_API_IMAGE to a local API image}
+    environment:
+      DATABASE_URL: postgresql://e2e:e2e-local-only@postgres:5432/data_explorer_e2e
+      API_PUBLIC_URL: http://pipeline-api:3001/api
+      NODE_EXTRA_CA_CERTS: /trust/fixture-ca.crt
+      PIPELINE_T11_FIXTURE: "1"
+    entrypoint: ["node", "/app/pipeline-container-t11.cjs"]
+    volumes:
+      - pipeline-artifacts:/var/lib/data-explorer/pipelines
+      - pipeline-trust:/trust:ro
+      - type: bind
+        source: ./pipeline-container-t11.cjs
+        target: /app/pipeline-container-t11.cjs
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  pipeline-artifacts:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=8m,mode=0777

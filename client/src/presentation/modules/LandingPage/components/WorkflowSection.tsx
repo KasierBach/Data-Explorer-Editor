@@ -84,6 +84,10 @@ export const WorkflowSection: React.FC<WorkflowSectionProps> = ({ lang }) => {
                         </TabsContent>
                     ))}
                 </Tabs>
+                <a href={lang === 'en' ? '/pipelines-demo?lang=en' : '/pipelines-demo'} className="lp-inline-link mt-5">
+                    {lang === 'vi' ? 'Chạy thử Pipeline với đơn hàng mẫu' : 'Try Pipelines with sample orders'}
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </a>
             </div>
         </section>
     );
